@@ -554,7 +554,7 @@ Estimates are in engineer-days, tests and docs included.
 | 8. Not done | — | — |
 
 Plus 1–2 days for a new `docs/baselines.md` and the changes to `docs/json-payload.md`,
-`docs/ci.md` and the README. That is about 15–20 days in kv-cli, and 5–7 outside it.
+`docs/ci.md` and the README. That is about 15–18 days in kv-cli, and about 6 outside it.
 
 ## Owner decisions
 
