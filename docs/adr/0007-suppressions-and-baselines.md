@@ -122,11 +122,20 @@ non-zero:
 `--show-suppressed` lists them in the normal file-block format, each marked `suppressed` with its
 marker, as `--show-clean` lists clean files.
 
-**SARIF.** Each suppression is emitted as a result, with `suppressions: [{ "kind": "inSource" }]`
-(SARIF 2.1.0, the `suppression` object). Code scanning can then show it as dismissed rather than
-leave it out. Its message is the finding's message, which never carries a value. kv-cli already puts
-the finding's fingerprint in `partialFingerprints`, so code scanning tracks a suppressed result's
-identity like any other.
+**SARIF.** Suppressed results are left out of the SARIF log, as they are today. They are reported
+only in `run.suppressions[]` and the text output.
+
+The ADR first proposed emitting each suppression as a result with
+`suppressions: [{ "kind": "inSource" }]` (SARIF 2.1.0, the `suppression` object), so that code
+scanning would show it as dismissed. A test after acceptance (kovallent/gate-test, 2026-12-08)
+showed that GitHub code scanning does not act on SARIF suppressions. A result with
+`"suppressions": [{"kind": "inSource"}]`, and one with `"state": "accepted"` added, both remained
+open alerts across four uploads under one category. Emitting them would have turned every reviewed
+marker into an open alert, so this decision's fallback applies.
+
+The consequence: when a marker is added to a finding that code scanning already shows, the next
+upload closes the alert as "Fixed", the same as a real fix. The audit record of a suppression is
+kv-cli's payload and the pinned baseline (decisions 2 and 5), not code scanning.
 
 **Options:**
 
@@ -142,11 +151,8 @@ changes is that nobody can add one without it showing.
 
 **What would change it:**
 
-- **To confirm: how GitHub code scanning shows a suppressed result.** If it shows `inSource`
-  suppressions as open alerts rather than dismissed ones, suppressions are left out of SARIF and
-  kept in the payload and the text output. This is to be checked against GitHub's SARIF
-  documentation before implementation: it couldn't be read from the environment this ADR was
-  written in.
+- GitHub code scanning starting to act on SARIF suppressions, for example by showing an
+  `inSource` result as dismissed. Suppressed results could then be emitted to SARIF again.
 - Repositories with thousands of markers might need the payload to group entries rather than list
   them.
 
@@ -334,7 +340,8 @@ everywhere except the number:
 - **SARIF.** A run-level notification (`invocations[0].toolExecutionNotifications`) names which pin
   failed, with the expected and actual fingerprints. Its `properties.drift_kind` holds the same
   value as the payload's. Today's SARIF log has no drift notification at all, so this covers
-  contract drift too.
+  contract drift too. The wrappers read it from the log they wrote, before any upload, so it
+  doesn't depend on what code scanning does with it.
 - **The CI wrappers.** On exit `3`, each reads `drift_kind` and prints a cause-specific message:
   "Contract drift: .kovallent.yaml no longer matches the pinned fingerprint", or "Baseline drift:
   .kovallent-baseline.json no longer matches the pinned fingerprint".
@@ -513,8 +520,14 @@ in ADR 0006, what catches it is the pin in CI (decision 5), not this server.
 
 ## Consequences
 
-**A marker shows wherever a finding would.** That is the point. It also means a repository with
-many reviewed markers sees one more summary line on every run, and a longer SARIF log.
+**A marker shows in the payload and the text output.** That is the point. It also means a
+repository with many reviewed markers sees one more summary line on every run.
+
+**Code scanning is not the record of a suppression.** GitHub code scanning doesn't act on SARIF
+suppressions, so suppressed results are left out of SARIF (decision 1). When a marker is added, the
+next upload closes the alert as "Fixed". The audit record of a suppression is kv-cli's payload
+(`run.suppressions[]`) and the pinned baseline, not code scanning. Anyone who reviews alerts there
+sees a closed alert, not why it closed.
 
 **The control plane's check run will disagree with the gate until it learns baselines.**
 `verdictFromPayload` counts every error finding as gating. Until it reads `baselined`,
@@ -547,7 +560,7 @@ Estimates are in engineer-days, tests and docs included.
 
 | Decision | kv-cli | Elsewhere |
 | --- | --- | --- |
-| 1. Suppressions reported | 3–4: route the nine marker sites to suppressions through the existing de-duplication; payload field and schema; summary line and `--show-suppressed`; SARIF `suppressions`; a test that no KV002 suppression carries a value in any output | — |
+| 1. Suppressions reported | 3–4: route the nine marker sites to suppressions through the existing de-duplication; payload field and schema; summary line and `--show-suppressed`; a test that suppressed results stay out of SARIF; a test that no KV002 suppression carries a value in any output | — |
 | 2. Baseline file | 2–3: `baseline write` and `--prune`; the file format; the canonical fingerprint, with a golden test like ADR 0001's; the added and removed summary | — |
 | 3. Baseline in a run | 3: matching with counts; payload fields; summary lines and `--show-baselined`; `baselineState`; resolved entries; the exit-2 cases | Control plane, backlog: `verdictFromPayload` reads `baselined`, 1 |
 | 4. New suppressions | 1: the flag and its exit-2 case | Wrappers: `baseline` and `expect-baseline` inputs on all three, with their CI tests, 2 |
@@ -622,8 +635,8 @@ and the design details it added:
     read has changed (decision 6).
 - **Added design details:** questions 2, 4, 6, 7 and 8.
 
-**To confirm before implementation.** This is a fact to check, not an owner decision:
-
-- **How GitHub code scanning shows a suppressed result.** If it shows a result with an `inSource`
-  suppression as an open alert rather than a dismissed one, suppressions are left out of SARIF and
-  kept in the payload and the text output (decision 1).
+**Tested after acceptance (kovallent/gate-test, 2026-12-08).** GitHub code scanning does not act
+on SARIF suppressions. A result with `"suppressions": [{"kind": "inSource"}]`, and one with
+`"state": "accepted"` added, both remained open alerts across four uploads under one category.
+Decision 1's fallback is adopted: suppressed results are left out of SARIF and reported only in
+`run.suppressions[]` and the text output.

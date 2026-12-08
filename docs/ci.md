@@ -164,11 +164,12 @@ What the log holds:
 - **`partialFingerprints`** holds the finding's fingerprint under `kovallent/v1`, equal to `fingerprint` in the JSON report: stable across commits, since it excludes the line number. GitHub does not use it: it tracks alerts with its own `primaryLocationLineHash`, which `upload-sarif` computes from the source. Other SARIF consumers can.
 - **The rules** are described with the same text as `kv-cli explain`.
 - **Files that were not fully analysed** (a syntax error, an unreadable file) are tool notifications, so a partial parse is never silent.
+- **No result for a suppressed finding.** A finding silenced with a `kovallent:allow-*` marker disappears from code scanning as "Fixed": GitHub code scanning does not act on SARIF suppressions, so kv-cli leaves them out of the log. See `run.suppressions[]` in the JSON output for what was silenced. That field arrives with [ADR 0007](adr/0007-suppressions-and-baselines.md) and is not in the JSON output yet.
 - **The scope block and the contract fingerprint** are run properties. Code scanning does not show them, but they travel with the results.
 
 Locations use the same paths as findings: relative to the folder holding `.kovallent.yaml`. Code scanning reads them relative to the repository root, so alerts line up when the contract is at the root, as it usually is.
 
-Code scanning is available for public repositories, and for organization-owned private repositories with GitHub Code Security.
+Code scanning accepts uploads on public repositories. Private repositories need GitHub Advanced Security (GitHub Code Security), which only organizations can enable: a private repository on a personal account cannot receive uploads.
 
 ## Runners
 
