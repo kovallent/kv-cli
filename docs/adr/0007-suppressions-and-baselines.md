@@ -1,11 +1,10 @@
 # 0007 — Suppressions and baselines
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 - **Deciders:** the owner; see [Owner decisions](#owner-decisions)
 - **Supersedes:** none
-- **Amends:** [ADR 0001](0001-contract-distribution.md), exit `3`, once this ADR is accepted
-  (decision 5)
+- **Amends:** [ADR 0001](0001-contract-distribution.md), exit `3` (decision 5)
 - **Extends:** [ADR 0006](0006-mcp-server.md), decision 3 (decisions 5 and 7)
 - **Depends on:** ADR 0001: finding identity and the contract fingerprint
 
@@ -143,10 +142,11 @@ changes is that nobody can add one without it showing.
 
 **What would change it:**
 
-- If GitHub code scanning shows `inSource` suppressions as open alerts rather than dismissed ones,
-  leave suppressions out of SARIF and keep them in the payload and text. That behaviour is to be
-  confirmed against GitHub's SARIF documentation before implementation: it couldn't be read from
-  the environment this ADR was written in.
+- **To confirm: how GitHub code scanning shows a suppressed result.** If it shows `inSource`
+  suppressions as open alerts rather than dismissed ones, suppressions are left out of SARIF and
+  kept in the payload and the text output. This is to be checked against GitHub's SARIF
+  documentation before implementation: it couldn't be read from the environment this ADR was
+  written in.
 - Repositories with thousands of markers might need the payload to group entries rather than list
   them.
 
@@ -358,15 +358,16 @@ everywhere except the number:
 fingerprint. The pin is updated in the same pull request, as a contract change's is
 ([Configuration](../configuration.md)).
 
-**The amendment to ADR 0001.** When this ADR is accepted, ADR 0001's exit-code table widens exit
-`3`:
+**The amendment to ADR 0001.** This ADR widens exit `3` in ADR 0001's exit-code table:
 
 | Code | Meaning | Escalates to |
 | --- | --- | --- |
 | `3` | drift: the run was not judged by the pinned contract or the pinned baseline | whoever owns the pins |
 
-Nothing changes for anyone who doesn't pin a baseline: their exit `3` is still only contract drift.
-ADR 0001's text is not edited by this proposal.
+The wider meaning applies from the kv-cli release that adds `--expect-baseline`. Until then, exit
+`3` can only be contract drift. Nothing changes for anyone who doesn't pin a baseline: their exit
+`3` is still only contract drift. ADR 0001's own text is left as it is; this section is the
+amendment.
 
 **Surfaces that label exit `3`.** Each is reworded to "drift (contract or baseline)". These are
 the ones in this repository, as of `main` at 8dd18d1:
@@ -515,12 +516,14 @@ in ADR 0006, what catches it is the pin in CI (decision 5), not this server.
 **A marker shows wherever a finding would.** That is the point. It also means a repository with
 many reviewed markers sees one more summary line on every run, and a longer SARIF log.
 
-**The control plane must learn baselines before its check run can be trusted with them.**
+**The control plane's check run will disagree with the gate until it learns baselines.**
 `verdictFromPayload` counts every error finding as gating. Until it reads `baselined`,
-`fail_on_new_suppressions` and `drift_kind`, it would label a passing baselined run "Findings", and
-a baseline-drift run as findings or compliant. The check run is informational, never the gate, so
-nothing merges or blocks wrongly. But it would disagree with the gate it describes. The compliance
-rate needs no change.
+`fail_on_new_suppressions` and `drift_kind`, it labels a passing baselined run "Findings", and a
+baseline-drift run as findings or compliant. The dashboard's drift text reads only
+`contract_drift`, so it doesn't show baseline drift either. The check run is informational, never
+the gate, so nothing merges or blocks wrongly. The owner accepted this: the control plane's
+check-run support is a backlog item, not a release blocker
+([question 12](#owner-decisions)). The compliance rate needs no change.
 
 **A scoped run is not a whole-tree claim.** Uploads normally come from the wrappers, which never
 scope a run. But the control plane should ignore, or label, a payload whose `run.scoped_to` is set.
@@ -546,33 +549,38 @@ Estimates are in engineer-days, tests and docs included.
 | --- | --- | --- |
 | 1. Suppressions reported | 3–4: route the nine marker sites to suppressions through the existing de-duplication; payload field and schema; summary line and `--show-suppressed`; SARIF `suppressions`; a test that no KV002 suppression carries a value in any output | — |
 | 2. Baseline file | 2–3: `baseline write` and `--prune`; the file format; the canonical fingerprint, with a golden test like ADR 0001's; the added and removed summary | — |
-| 3. Baseline in a run | 3: matching with counts; payload fields; summary lines and `--show-baselined`; `baselineState`; resolved entries; the exit-2 cases | Control plane: `verdictFromPayload` reads `baselined`, 1 |
+| 3. Baseline in a run | 3: matching with counts; payload fields; summary lines and `--show-baselined`; `baselineState`; resolved entries; the exit-2 cases | Control plane, backlog: `verdictFromPayload` reads `baselined`, 1 |
 | 4. New suppressions | 1: the flag and its exit-2 case | Wrappers: `baseline` and `expect-baseline` inputs on all three, with their CI tests, 2 |
-| 5. Baseline pin | 2: `--expect-baseline`; `drift_kind`; the `BASELINE DRIFT` verdict; the SARIF drift notification for both kinds; the rewording in `--help` and docs | Wrappers: cause-specific messages, 1. Control plane: verdict, check-run text and dashboard, 1–2. Website and extension docs: outside these repositories |
+| 5. Baseline pin | 2: `--expect-baseline`; `drift_kind`; the `BASELINE DRIFT` verdict; the SARIF drift notification for both kinds; the rewording in `--help` and docs | Wrappers: cause-specific messages, 1. Control plane, backlog: verdict, check-run text and dashboard, 1–2. Website and extension docs: outside these repositories |
 | 6. `--changed-since` | 2: file listing from git (merge base, untracked, deleted); the whole-tree fallback; the verdict suffix and `scoped_to`; the exit-2 cases | Control plane: ignore or label scoped uploads, 0.5 |
 | 7. Agents | 1: the baseline in the `audit` tool; the `check_planned` refusal; the tool description; `docs/mcp.md`; tests | — |
 | 8. Not done | — | — |
 
 Plus 1–2 days for a new `docs/baselines.md` and the changes to `docs/json-payload.md`,
-`docs/ci.md` and the README. That is about 15–18 days in kv-cli, and about 6 outside it.
+`docs/ci.md` and the README. That is about 15–18 days in kv-cli, and about 6 outside it. Of
+those 6, the control plane's 2–3 days of baseline and baseline-drift work are backlog and don't
+block the kv-cli release (question 12).
 
 ## Owner decisions
 
-**Decided:**
+All were answered on 2026-12-08, before acceptance. Each answer is part of the decision it names,
+and the numbering is kept so references stay valid.
 
-- **Decision 5 (2026-12-08).** Baseline drift reuses exit `3`. The two drifts are told apart by the
-  verdict line, `drift_kind`, the SARIF notification and the wrappers' messages. Contract drift is
-  reported when both pins fail. ADR 0001's exit `3` widens on acceptance.
+**Decided with the brief:**
 
-**Open.** The recommendation is given first in each:
+- **Decision 5.** Baseline drift reuses exit `3`. The two drifts are told apart by the verdict line,
+  `drift_kind`, the SARIF notification and the wrappers' messages. Contract drift is reported when
+  both pins fail. ADR 0001's exit `3` widens.
 
-1. **Decision 1.** Report every honoured suppression, with no way to turn it off.
+**Answered.** Questions 1 to 11 were decided as this ADR recommended:
+
+1. **Decision 1.** Every honoured suppression is reported, with no way to turn it off.
 2. **Decision 2.** The file is `.kovallent-baseline.json`, beside the contract. It keeps findings
    and suppressions in separate lists, and holds nothing volatile.
-3. **Decision 3.** Resolved entries don't fail the run, accepting the risk that a reintroduced
-   finding is accepted until the baseline is pruned.
-4. **Decision 3.** A baseline taken against another contract is applied, with a note. The
-   alternative is exit `2` until the baseline is rewritten.
+3. **Decision 3.** Resolved entries don't fail the run. The owner accepts the risk that a
+   reintroduced finding passes until the baseline is pruned.
+4. **Decision 3.** A baseline taken against another contract is applied, with a note. It is not
+   refused with exit `2`.
 5. **Decision 3.** Baselined findings are left out of the text file blocks by default, and listed
    with `--show-baselined`.
 6. **Decisions 3 and 7.** `audit` applies a baseline only when `--baseline` names it, and doesn't
@@ -585,12 +593,37 @@ Plus 1–2 days for a new `docs/baselines.md` and the changes to `docs/json-payl
 8. **Decision 5.** The Action's `verdict` output gains a `baseline-drift` value, and
    `contract-drift` keeps its meaning, as the payload's `contract_drift` does.
 9. **Decision 5.** The GitLab component and the orb read `drift_kind` by matching its line in the
-   SARIF log. The alternative is for kv-cli to print the drift verdict to stderr whatever the
-   `--format`, and for the wrappers to rely on that.
+   SARIF log. Having kv-cli print the drift verdict to stderr whatever the `--format`, for the
+   wrappers to rely on, was not chosen.
 10. **Decision 7.** The MCP `audit` tool applies the baseline at the default path when one exists.
-    The alternative is that it never applies one.
 11. **Decision 6.** `--changed-since` uses merge-base semantics and includes untracked files. It
     falls back to the whole tree when the contract, a `dbt_project.yml` or a `databricks.yml`
     changed, and records the merge base in `scoped_to.base`.
-12. **Sequencing.** The control plane's support for baselines and baseline drift ships before, or
-    with, the kv-cli release that adds `--baseline`.
+
+Question 12 was answered against the recommendation:
+
+12. **Sequencing.** No: the control plane's check-run support is a backlog item, not a release
+    blocker. The kv-cli release that adds `--baseline` doesn't wait for it. Until it lands, the
+    check run can disagree with the gate ([Consequences](#consequences)).
+
+**Accepted as written.** These are the corrections this ADR made to the brief it was written from,
+and the design details it added:
+
+- **Corrections:**
+  - A suppression was never part of the scope block. What it hides today is the finding, its SARIF
+    result and the file's status ([Context](#context)).
+  - `kv-cli explain` lists no exit codes. The website and the VS Code extension are outside this
+    repository, and the extension's behaviour is recorded as the owner describes it (decision 5).
+  - The GitLab component and the orb have no JSON parser, so they read `drift_kind` from the SARIF
+    log. The log gains a drift notification for both kinds of drift (decision 5).
+  - The control plane's check run and dashboard need changes; its compliance rate doesn't
+    ([Consequences](#consequences)).
+  - `--changed-since` falls back to the whole tree when a file that decides how other files are
+    read has changed (decision 6).
+- **Added design details:** questions 2, 4, 6, 7 and 8.
+
+**To confirm before implementation.** This is a fact to check, not an owner decision:
+
+- **How GitHub code scanning shows a suppressed result.** If it shows a result with an `inSource`
+  suppression as an open alert rather than a dismissed one, suppressions are left out of SARIF and
+  kept in the payload and the text output (decision 1).
