@@ -50,6 +50,27 @@ jobs:
           packaging/homebrew/formula.sh 0.0.0 SHA256SUMS > kv-cli.rb
           ruby -c kv-cli.rb
 
+  # The agent hook examples are scripts people copy into their own
+  # repositories as they are (docs/agent-hooks.md); tests/agent_hooks.rs runs
+  # them. Failing on an empty list keeps a moved script from passing silently.
+  shellcheck:
+    name: shellcheck (agent hook examples)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: |
+          shopt -s globstar nullglob
+          scripts=(examples/agent-hooks/**/*.sh)
+          if [ "${#scripts[@]}" -eq 0 ]; then
+            echo "no scripts found under examples/agent-hooks/" >&2
+            exit 1
+          fi
+          command -v shellcheck > /dev/null || sudo apt-get install -y shellcheck
+          shellcheck --version
+          shellcheck "${scripts[@]}"
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
