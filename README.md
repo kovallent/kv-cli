@@ -274,6 +274,8 @@ claude mcp add --transport stdio kv-cli -- kv-cli mcp
 
 An agent can audit, read the rules and the contract, and preview a fix, then apply that preview. It can't edit the contract, read the fingerprint pinned in CI or declare a check passed, and every result redacts credentials, fix diffs included. [docs/mcp.md](docs/mcp.md) has the setup for Claude Code, Cursor and VS Code, what each tool returns and why an agent's reach stops where it does.
 
+An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kv-cli audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
+
 ---
 
 ## Pre-commit
@@ -435,6 +437,7 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 - [Baselines](docs/baselines.md): adopting kv-cli on a repository with existing findings, pinning the baseline, and why baselined findings still count.
 - [JSON payload](docs/json-payload.md): the `--format json` schema.
 - [AI agents (MCP)](docs/mcp.md): `kv-cli mcp`, its tools, client setup, and what an agent can't do.
+- [Agent hooks](docs/agent-hooks.md): running kv-cli after every file an agent edits, and what each layer, from the hook to CI, guarantees.
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
 - [Development](docs/development.md): building, testing and the labelled corpus.
 - [Architecture decisions](docs/adr/) and the [changelog](CHANGELOG.md).
