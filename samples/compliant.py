@@ -2,6 +2,8 @@
 
 import os
 
+import kovallent
+
 
 def deploy_worker(
     name: str,
