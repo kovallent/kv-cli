@@ -10,7 +10,7 @@ docker:
 parameters:
   version:
     type: string
-    default: v0.16.1
+    default: v0.17.0
     description: >
       kv-cli release to run, for example v0.11.0. Defaults to the release this
       version of the orb was published with.
@@ -31,6 +31,22 @@ parameters:
       must have, such as KOVALLENT_CONTRACT_SHA. Keep it where pull-request
       authors cannot edit it. An unset or empty variable makes kv-cli exit 2,
       so a gate whose variable was never set fails instead of passing.
+  baseline:
+    type: string
+    default: ""
+    description: >
+      The baseline file to judge findings against, such as
+      .kovallent-baseline.json, relative to the checkout (see docs/baselines.md).
+      Optional. When set, only findings and suppressions the baseline doesn't
+      record gate, expect-baseline is required, and a new suppression marker
+      always gates.
+  expect-baseline:
+    type: string
+    default: ""
+    description: >
+      Name of the environment variable holding the fingerprint the baseline
+      must have, such as KOVALLENT_BASELINE_SHA; required when baseline is
+      set. With baseline set, an unset or empty variable makes kv-cli exit 2.
 
 steps:
   - checkout
@@ -39,3 +55,5 @@ steps:
       paths: << parameters.paths >>
       strict: << parameters.strict >>
       expect-contract: << parameters.expect-contract >>
+      baseline: << parameters.baseline >>
+      expect-baseline: << parameters.expect-baseline >>

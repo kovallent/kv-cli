@@ -1,5 +1,57 @@
 {
   "$defs": {
+    "DriftKind": {
+      "description": "Which pin a drifted run failed (ADR 0007, decision 5). Both are exit 3.",
+      "oneOf": [
+        {
+          "const": "contract",
+          "description": "The contract is not the one `--expect-contract` pins.",
+          "type": "string"
+        },
+        {
+          "const": "baseline",
+          "description": "The baseline is not the one `--expect-baseline` pins.",
+          "type": "string"
+        }
+      ]
+    },
+    "Entry": {
+      "additionalProperties": false,
+      "description": "One fingerprint and how many findings, or suppressions, have it.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "count": {
+          "description": "How many occurrences of this fingerprint the baseline accepts. In\n`run.baseline_resolved`, how many fewer the run had than that.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "path": {
+          "description": "Normalized and forward-slashed, as in `findings`.",
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "code",
+        "path",
+        "symbol",
+        "subject",
+        "count"
+      ],
+      "type": "object"
+    },
     "FileAnalysis": {
       "description": "How much of a file kv-cli could check.",
       "oneOf": [
@@ -193,6 +245,13 @@
         }
       ],
       "properties": {
+        "baselined": {
+          "description": "Set only when a baseline was applied (`--baseline`): `true` when this\nfinding is recorded in the baseline, within its count, and so does not\ngate; `false` when it is new. Absent otherwise. A baselined finding\nkeeps its severity and counts in `run.errors`, `run.warnings` and each\nfile's status like any other: the baseline changes what gates, never\nwhat is true (ADR 0007).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "code": {
           "type": "string"
         },
@@ -283,6 +342,51 @@
     },
     "RunMeta": {
       "properties": {
+        "baseline_contract_sha256": {
+          "default": null,
+          "description": "The contract fingerprint the applied baseline was taken against. When\nit differs from `contract_sha256`, the baseline is still applied.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline_drift": {
+          "default": false,
+          "description": "The baseline is not the pinned one. `false` when nothing was pinned,\nand when the contract drifted too: a baseline is not compared under a\ncontract other than the pinned one.",
+          "type": "boolean"
+        },
+        "baseline_expected": {
+          "default": null,
+          "description": "The fingerprint `--expect-baseline` pinned, when one was given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline_path": {
+          "default": null,
+          "description": "The baseline file applied, as given to `--baseline`; `null` when the\nrun had none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline_resolved": {
+          "default": [],
+          "description": "Baseline entries the run no longer produces, in files it scanned, with\n`count` the number of occurrences fewer than the baseline allows.\n`kv-cli baseline write --prune` removes them.",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "array"
+        },
+        "baseline_sha256": {
+          "default": null,
+          "description": "The applied baseline's fingerprint.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "branch": {
           "type": [
             "string",
@@ -315,11 +419,28 @@
         "contract_sha256": {
           "type": "string"
         },
+        "drift_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DriftKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which pin failed when the run exited 3: `contract` or `baseline`.\n`null` when neither did. Contract drift is reported when both did."
+        },
         "errors": {
           "description": "Findings whose *intrinsic* severity is error, regardless of `strict`.\nCounts only `findings` - a skipped file's severity is on the entry\nitself in `skipped`, not folded in here.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "fail_on_new_suppressions": {
+          "default": false,
+          "description": "Whether a suppression the baseline doesn't record gated the run.",
+          "type": "boolean"
         },
         "files": {
           "default": [],
@@ -363,6 +484,18 @@
         "scope": {
           "$ref": "#/$defs/Scope"
         },
+        "scoped_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopedTo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when `--changed-since` narrowed the run to changed files. `null`\non a whole-tree run, including one `--changed-since` widened because\nthe contract, a `dbt_project.yml` or a `databricks.yml` changed."
+        },
         "skipped": {
           "description": "Files resolved for scanning that produced no findings because they\nwere not fully analysed. See [`SkippedFile`].",
           "items": {
@@ -373,6 +506,14 @@
         "strict": {
           "description": "Whether the run was told to treat warnings as gating. Severities below\nare reported as emitted; applying this is the server's decision.",
           "type": "boolean"
+        },
+        "suppressions": {
+          "default": [],
+          "description": "Every finding an in-code marker silenced, sorted by path and line.\n`[]` when nothing was. Not counted in `errors` or `warnings`, and\nnever gating unless `fail_on_new_suppressions` is true.",
+          "items": {
+            "$ref": "#/$defs/Suppression"
+          },
+          "type": "array"
         },
         "timestamp": {
           "description": "RFC 3339, UTC.",
@@ -455,6 +596,24 @@
       ],
       "type": "object"
     },
+    "ScopedTo": {
+      "description": "What a `--changed-since` run was narrowed to.",
+      "properties": {
+        "base": {
+          "description": "The merge base of that ref and `HEAD` the run compared against: the\nchanged files are those that differ between it and the working tree,\nplus untracked files that aren't ignored.",
+          "type": "string"
+        },
+        "changed_since": {
+          "description": "The ref as given, e.g. `origin/main`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "changed_since",
+        "base"
+      ],
+      "type": "object"
+    },
     "SkipReason": {
       "description": "Why a file contributed nothing to `findings`.\n\nDifferent concerns, kept distinct rather than folded into one\nhuman-readable string: a syntax error is a claim about the *code* - the\nfile exists and was read, but only a partial parse was possible, which may\nitself hide findings. An unreadable file is a claim about the *tool run* -\nkv-cli could not open it at all, which is not a matter of degree. A file\nnot analysed is a claim about *coverage* - kv-cli was given a file it has\nno reader for, so nothing in it was checked, and nothing is wrong with it.",
       "oneOf": [
@@ -502,6 +661,54 @@
         "path",
         "reason",
         "severity"
+      ],
+      "type": "object"
+    },
+    "Suppression": {
+      "description": "A finding an in-code marker silenced (ADR 0007, decision 1): one that a\ncheck would have reported, on a line carrying `secrets.ignore_marker`\n(KV002) or `infrastructure.ignore_marker` (KV003) in a comment. Reported\non every run, apart from `findings`, so a consumer that counts `findings`\nto recompute the gate gets the same answer as before.\n\nIt carries no message, no detail and no severity. A KV002 entry carries\nno value in any form, not even the redacted prefix a finding's detail has.",
+      "properties": {
+        "baselined": {
+          "description": "Set only when a baseline was applied: `true` when the baseline records\nthis suppression, `false` when it is new.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "code": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "description": "The fingerprint the finding would have had, so a suppression is\nrecognised across runs and matched against a baseline.",
+          "type": "string"
+        },
+        "line": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "marker": {
+          "description": "The marker text that matched, as the contract configures it.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Normalized and forward-slashed, as in `findings`.",
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "code",
+        "symbol",
+        "subject",
+        "marker",
+        "fingerprint"
       ],
       "type": "object"
     }

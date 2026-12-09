@@ -15,6 +15,97 @@ Nothing yet.
 
 ---
 
+## [0.17.0] — 2026-12-09
+
+Suppressions are reported, baselines let a repository with existing findings
+gate only on new ones, the baseline is pinned like the contract, and
+`--changed-since` audits only the files a branch changed
+([ADR 0007](docs/adr/0007-suppressions-and-baselines.md)). Contract
+fingerprints, every finding's fingerprint and the JSON payload's
+`schema_version` (1) are as in 0.16.1. Exit `3` now means drift of the
+contract or the baseline.
+
+### Upgrading from 0.16.x
+
+- **New `· suppressed:` lines appear in output wherever markers already
+  exist; nothing new gates unless a baseline is configured.** Every
+  `kovallent:allow-secret` or `kovallent:allow-infra` marker a run honours is
+  counted on a `· suppressed: N (KV002 n)` line below `· files:`, and listed
+  in the JSON report's new `run.suppressions[]`. A script that matches the
+  line directly above the verdict should match the verdict line itself.
+- **Exit `3` is drift of either pin.** It is unchanged for a contract that
+  doesn't match `--expect-contract`, and now also covers a baseline that
+  doesn't match `--expect-baseline`. `run.drift_kind` (`"contract"` or
+  `"baseline"`) says which.
+- No fingerprint changes: the contract's fields are unchanged, so a pinned
+  `--expect-contract` value stays valid, and every existing finding keeps its
+  fingerprint (a test checks all 56 on `samples/` against 0.16.1).
+- The JSON payload and the SARIF log only gain fields. Without a baseline or
+  a failed pin, SARIF output is as in 0.16.1 apart from the version.
+
+### Added
+
+- **Reported suppressions.** `run.suppressions[]` lists each finding a
+  marker silenced, as `{path, line, code, symbol, subject, marker,
+  fingerprint}`, with no message, detail or value. Text output counts them,
+  and `--show-suppressed` lists them in each file's block. A suppressed
+  finding is still not a SARIF result: GitHub code scanning doesn't act on
+  SARIF suppressions.
+- **Baselines.** `kv-cli baseline write` records the tree's findings and
+  suppressions in `.kovallent-baseline.json`, beside the contract: one entry
+  per fingerprint with a count, sorted, with no line numbers, values or
+  timestamps, and its own 16-character fingerprint. `--prune` only removes
+  entries the run no longer produces and lowers counts. `kv-cli audit
+  --baseline <file>` gates only on findings the baseline doesn't record; a
+  baselined finding keeps its severity, stays in `findings[]` with
+  `baselined: true`, and still counts in `errors`, `warnings`, the scope
+  block and each file's status, so it still lowers the compliance rate. Text
+  output lists new findings, counts baselined ones (`--show-baselined` lists
+  them), reports resolved entries, and says `PASS no new findings`. SARIF
+  results carry `baselineState`. New payload fields: `findings[].baselined`,
+  `run.suppressions[].baselined`, `run.baseline_path`,
+  `run.baseline_sha256`, `run.baseline_contract_sha256`,
+  `run.baseline_resolved[]` and `run.fail_on_new_suppressions`. See
+  [Baselines](docs/baselines.md).
+- **`--fail-on-new-suppressions`**: with a baseline, a suppression it
+  doesn't record gates like an error (exit `1`). Without `--baseline` it is
+  exit `2`.
+- **`--expect-baseline <fingerprint>`** pins the baseline as
+  `--expect-contract` pins the contract. A mismatch is exit `3` with a
+  `BASELINE DRIFT` verdict, `run.baseline_drift`, `run.baseline_expected`
+  and `run.drift_kind: "baseline"`; an empty or malformed value, or the flag
+  without `--baseline`, is exit `2`. When both pins fail, the run reports
+  contract drift. Drift outranks findings.
+- **A SARIF drift notification** for either pin: a run-level
+  `toolExecutionNotifications` entry with the expected and actual
+  fingerprints and `properties.drift_kind`. Contract drift had none before.
+- **`--changed-since <ref>`** audits the files changed since the merge base
+  with `<ref>`, untracked and uncommitted ones included, and says so: the
+  verdict ends `(changed files only)` and the payload records
+  `run.scoped_to`. A changed contract, `dbt_project.yml` or `databricks.yml`
+  widens it to the whole tree. For local and agent runs; the CI wrappers
+  never pass it, and `baseline write` refuses it.
+- **The GitHub Action, GitLab component and CircleCI orb take `baseline`
+  and `expect-baseline` inputs.** With `baseline` set they also pass
+  `--fail-on-new-suppressions`, which no input turns off, and
+  `expect-baseline` is required: unset or empty, kv-cli exits `2`. On exit
+  `3` each prints which pin drifted ("Contract drift: .kovallent.yaml no
+  longer matches the pinned fingerprint" or "Baseline drift: …"), read from
+  `drift_kind`. The Action's `verdict` output gains `baseline-drift`, its job
+  summary shows the baseline and the suppressions, and it annotates only
+  findings the baseline doesn't record.
+- **The MCP `audit` tool applies `.kovallent-baseline.json` beside the
+  contract**, read-only. No tool writes the baseline, and `fix_apply`
+  refuses a fix that would touch it. The tool reports no baseline verdict.
+
+### Changed
+
+- **Exit `3` reads "drift (contract or baseline)"** in `--help`, the README,
+  `docs/ci.md`, `docs/mcp.md`, `action.yml`, the Action's summary, the GitLab
+  component and the orb.
+
+---
+
 ## [0.16.1] — 2026-11-23
 
 Contract presets for Airflow, dbt and Databricks, the editor extension named

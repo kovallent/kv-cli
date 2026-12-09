@@ -6,7 +6,7 @@
 //! what the audit already produced, so the two formats cannot disagree.
 
 use crate::audit::{Finding, Scope};
-use crate::payload::{SkipReason, SkippedFile};
+use crate::payload::{DriftKind, SkipReason, SkippedFile};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -43,6 +43,38 @@ pub struct Input<'a> {
     pub contract_sha256: &'a str,
     pub contract_path: Option<String>,
     pub schema_version: u32,
+    /// A baseline was applied: every result then carries `baselineState`.
+    pub baseline_applied: bool,
+    /// The pin the run failed, when it exited 3.
+    pub drift: Option<Drift>,
+}
+
+/// Which pin a drifted run failed (ADR 0007, decision 5), for a run-level
+/// notification. The GitLab component and the CircleCI orb, which keep only
+/// this log, read `properties.drift_kind` from it to say which pin failed.
+pub struct Drift {
+    pub kind: DriftKind,
+    /// The pinned file, as the run found it.
+    pub file: String,
+    pub expected: String,
+    pub actual: String,
+}
+
+impl Drift {
+    /// "Contract drift: .kovallent.yaml no longer matches the pinned
+    /// fingerprint", with both fingerprints. The CI wrappers print the same
+    /// first sentence.
+    fn message(&self) -> String {
+        let what = match self.kind {
+            DriftKind::Contract => "Contract drift",
+            DriftKind::Baseline => "Baseline drift",
+        };
+        format!(
+            "{what}: {} no longer matches the pinned fingerprint (expected {}, local {}). \
+             This run was not judged by the pinned rules; it escalates to whoever owns the pins.",
+            self.file, self.expected, self.actual
+        )
+    }
 }
 
 /// The SARIF log for one audit.
@@ -77,15 +109,29 @@ pub fn log<'a>(input: &'a Input<'a>) -> Log<'a> {
             },
             // A file that was not fully analysed is never silent: a partial
             // parse can hide findings, so each one is reported to whoever
-            // reads the log, beside the results.
+            // reads the log, beside the results. A failed pin comes first.
             invocations: [Invocation {
                 execution_successful: true,
-                tool_execution_notifications: input.skipped.iter().map(notification).collect(),
+                tool_execution_notifications: input
+                    .drift
+                    .iter()
+                    .map(|d| AnyNotification::Drift(drift_notification(d)))
+                    .chain(
+                        input
+                            .skipped
+                            .iter()
+                            .map(|s| AnyNotification::Skip(notification(s))),
+                    )
+                    .collect(),
             }],
+            // A suppressed finding is not a result: GitHub code scanning
+            // doesn't act on SARIF suppressions, so an `inSource` result would
+            // stay an open alert (ADR 0007, decision 1). Suppressions are in
+            // the JSON payload's `run.suppressions` and the text output.
             results: input
                 .findings
                 .iter()
-                .map(|f| result(f, input.rules))
+                .map(|f| result(f, input.rules, input.baseline_applied))
                 .collect(),
             // Code-scanning UIs ignore run properties, but they keep a result
             // from travelling without the scope that gives it meaning.
@@ -114,7 +160,7 @@ fn location(path: &str, line: Option<usize>) -> Location<'_> {
     }
 }
 
-fn result<'a>(f: &'a Finding, rules: &[Rule]) -> SarifResult<'a> {
+fn result<'a>(f: &'a Finding, rules: &[Rule], baseline_applied: bool) -> SarifResult<'a> {
     SarifResult {
         rule_id: f.code,
         rule_index: rules.iter().position(|r| r.id == f.code),
@@ -124,6 +170,14 @@ fn result<'a>(f: &'a Finding, rules: &[Rule]) -> SarifResult<'a> {
         message: Message { text: &f.message },
         locations: [location(&f.path, Some(f.line))],
         partial_fingerprints: BTreeMap::from([(FINGERPRINT_KEY, f.fingerprint.as_str())]),
+        // SARIF 2.1.0's own field for "was this in the baseline?".
+        baseline_state: baseline_applied.then(|| {
+            if f.baselined == Some(true) {
+                "unchanged"
+            } else {
+                "new"
+            }
+        }),
         properties: ResultProperties {
             symbol: &f.symbol,
             subject: &f.subject,
@@ -151,6 +205,19 @@ fn notification(s: &SkippedFile) -> Notification<'_> {
         properties: NotificationProperties {
             reason: s.reason,
             severity: level(s.severity.is_error()),
+        },
+    }
+}
+
+fn drift_notification(d: &Drift) -> DriftNotification {
+    DriftNotification {
+        level: "error",
+        message: OwnedMessage { text: d.message() },
+        properties: DriftProperties {
+            drift_kind: d.kind,
+            file: d.file.clone(),
+            expected: d.expected.clone(),
+            actual: d.actual.clone(),
         },
     }
 }
@@ -219,7 +286,36 @@ struct MultiformatMessage<'a> {
 #[serde(rename_all = "camelCase")]
 struct Invocation<'a> {
     execution_successful: bool,
-    tool_execution_notifications: Vec<Notification<'a>>,
+    tool_execution_notifications: Vec<AnyNotification<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum AnyNotification<'a> {
+    Skip(Notification<'a>),
+    Drift(DriftNotification),
+}
+
+#[derive(Serialize)]
+struct OwnedMessage {
+    text: String,
+}
+
+#[derive(Serialize)]
+struct DriftNotification {
+    level: &'static str,
+    message: OwnedMessage,
+    properties: DriftProperties,
+}
+
+/// Pretty-printed one property per line, so `"drift_kind": "baseline"` is a
+/// line a wrapper without a JSON parser can match.
+#[derive(Serialize)]
+struct DriftProperties {
+    drift_kind: DriftKind,
+    file: String,
+    expected: String,
+    actual: String,
 }
 
 #[derive(Serialize)]
@@ -246,6 +342,8 @@ struct SarifResult<'a> {
     message: Message<'a>,
     locations: [Location<'a>; 1],
     partial_fingerprints: BTreeMap<&'static str, &'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline_state: Option<&'static str>,
     properties: ResultProperties<'a>,
 }
 

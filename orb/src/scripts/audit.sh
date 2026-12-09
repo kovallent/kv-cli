@@ -10,7 +10,9 @@
 #
 # In: KV_VERSION, KV_PATHS, KV_STRICT, KV_SARIF, and either
 #     KV_EXPECT_CONTRACT (the fingerprint) or KV_EXPECT_CONTRACT_VAR (the name
-#     of the environment variable holding it, for CircleCI).
+#     of the environment variable holding it, for CircleCI). Optionally
+#     KV_BASELINE (the baseline file) with, in the same two forms,
+#     KV_EXPECT_BASELINE or KV_EXPECT_BASELINE_VAR.
 set -euo pipefail
 
 repo="kovallent/kv-cli"
@@ -52,6 +54,27 @@ if [ -n "${KV_EXPECT_CONTRACT_VAR:-}" ]; then
   expect="${!KV_EXPECT_CONTRACT_VAR-}"
 else
   expect="${KV_EXPECT_CONTRACT-}"
+fi
+
+# The baseline is optional. When it is set, its fingerprint is passed through
+# even when unset or empty, so kv-cli exits 2 as it does for the contract, and
+# new suppressions always gate: a baselined gate has no way to turn that off
+# (ADR 0007). An expected fingerprint without a baseline is passed through
+# too, and kv-cli refuses it.
+baseline="${KV_BASELINE:-}"
+if [ -n "${KV_EXPECT_BASELINE_VAR:-}" ]; then
+  if ! [[ "$KV_EXPECT_BASELINE_VAR" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    fail "'$KV_EXPECT_BASELINE_VAR' is not an environment variable name."
+  fi
+  expect_baseline="${!KV_EXPECT_BASELINE_VAR-}"
+else
+  expect_baseline="${KV_EXPECT_BASELINE-}"
+fi
+pin=()
+if [ -n "$baseline" ]; then
+  pin=(--baseline "$baseline" --expect-baseline "$expect_baseline" --fail-on-new-suppressions)
+elif [ -n "$expect_baseline" ]; then
+  pin=(--expect-baseline "$expect_baseline")
 fi
 
 # Paths are separated by whitespace (spaces or newlines), with globbing off.
@@ -115,7 +138,7 @@ echo "Installed $installed from release $version."
 
 # --- Audit ------------------------------------------------------------------
 # ${strict[@]+...} keeps an empty array safe under `set -u` in bash 3.2 (macOS).
-args=(audit --format sarif --expect-contract "$expect" ${strict[@]+"${strict[@]}"} -- "${paths[@]}")
+args=(audit --format sarif --expect-contract "$expect" ${strict[@]+"${strict[@]}"} ${pin[@]+"${pin[@]}"} -- "${paths[@]}")
 echo "kv-cli ${args[*]}"
 
 # Not piped: a pipe would report the exit code of its last command, not
@@ -128,7 +151,18 @@ set -e
 case "$code" in
   0) verdict=compliant ;;
   1) verdict=findings ;;
-  3) verdict=contract-drift ;;
+  3)
+    # Exit 3 is drift of either pin. The SARIF log's drift notification says
+    # which: kv-cli pretty-prints it one property per line, and these images
+    # have no JSON parser, so the line is matched as text.
+    if grep -q '"drift_kind": "baseline"' "$sarif"; then
+      verdict=baseline-drift
+      echo "Baseline drift: ${baseline:-.kovallent-baseline.json} no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
+    else
+      verdict=contract-drift
+      echo "Contract drift: .kovallent.yaml no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
+    fi
+    ;;
   *) verdict=tool-error ;;
 esac
 echo "kv-cli exited $code ($verdict). SARIF log: $sarif"

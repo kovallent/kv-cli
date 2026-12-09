@@ -161,6 +161,13 @@ pinned in CI, so `run.contract_expected` is always `null` and `run.contract_drif
 That means "not checked", not "no drift". There is no `CONTRACT DRIFT` verdict here: drift is
 decided in CI, where the pin is.
 
+When `.kovallent-baseline.json` sits beside the contract, `audit` applies it, read-only
+([Baselines](baselines.md)). Each finding carries `baselined`, and only findings the baseline
+doesn't record gate, so a `PASS` can come with baselined findings: they are existing debt, not a
+pass. The tool takes no expected baseline either, so `run.baseline_expected` is always `null`,
+`run.baseline_drift` always `false` and `run.drift_kind` always `null`, and there is no
+`BASELINE DRIFT` verdict. Every honoured suppression marker is listed in `run.suppressions[]`.
+
 ### `fix_preview` and `fix_apply`
 
 A fix is always previewed first:
@@ -178,7 +185,7 @@ A fix is always previewed first:
    When it refuses, it says why; call `fix_preview` again.
 
 A preview lives in the server's memory only: it can be applied once, and a restarted server
-knows none. `fix_apply` never touches `.kovallent.yaml`. As after `kv-cli fix`, rotate any
+knows none. `fix_apply` never touches `.kovallent.yaml` or `.kovallent-baseline.json`. As after `kv-cli fix`, rotate any
 credential that was moved out of the source, and delete the `.kvbak` backups once you've reviewed
 the change: they still hold the original plaintext.
 
@@ -188,10 +195,14 @@ kv-cli is a gate: the contract is the policy, its fingerprint is pinned outside 
 and the verdict is kv-cli's exit code in CI ([ADR 0001](adr/0001-contract-distribution.md)). The
 server is built so an agent can't use kv-cli to get around any of that.
 
-- **Change the contract.** No tool writes `.kovallent.yaml`, runs `init`, or takes a contract
-  path or an override. The server uses the contract `kv-cli audit` would find, so an agent can't
-  audit against a looser one and report that result.
-- **Touch the pin.** No tool sets, changes or reads the expected fingerprint, which lives in CI.
+- **Change the contract or the baseline.** No tool writes `.kovallent.yaml`, runs `init`, or
+  takes a contract path or an override. The server uses the contract `kv-cli audit` would find,
+  so an agent can't audit against a looser one and report that result. No tool writes, prunes or
+  edits `.kovallent-baseline.json` or takes a baseline path either, and `fix_apply` refuses a fix
+  that would touch it: an agent that could add its own findings to the baseline could launder
+  them past the gate.
+- **Touch the pins.** No tool sets, changes or reads the expected fingerprints of the contract
+  and the baseline, which live in CI.
   The pin is how a pull request that weakens the contract fails, so nothing an agent can reach
   should be able to move it.
 - **Declare a pass.** Results carry kv-cli's own verdict, unchanged, and no tool waives,
@@ -210,9 +221,10 @@ server is built so an agent can't use kv-cli to get around any of that.
   network call.
 
 One limit, stated plainly: this server isn't a sandbox. An agent with its own shell or file tools
-can still edit any file, `.kovallent.yaml` included, or read a credential from a source file. What
-catches a weakened contract is the pinned fingerprint in CI, which fails the run with exit `3`
-([contract pinning](contract-pinning.md)). The server makes sure kv-cli itself is never the tool
+can still edit any file, `.kovallent.yaml` and `.kovallent-baseline.json` included, or read a
+credential from a source file. What catches a weakened contract or a padded baseline is the
+pinned fingerprint in CI, which fails the run with exit `3`, drift
+([contract pinning](contract-pinning.md), [baselines](baselines.md)). The server makes sure kv-cli itself is never the tool
 that does it.
 
 ## Protocol

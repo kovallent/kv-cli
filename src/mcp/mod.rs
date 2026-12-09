@@ -42,8 +42,8 @@ const UNSUPPORTED_VERSION: i64 = -32022;
 const INSTRUCTIONS: &str = "kv-cli checks Python, notebooks, config files and dbt SQL models \
 against the repository's .kovallent.yaml contract. Every result is a local check, not the gate: \
 whether a change passes is decided only by kv-cli's exit code in CI, against a contract \
-fingerprint pinned there. No tool changes the contract, and flagged credentials are always \
-redacted. To fix: fix_preview, review the diff, then fix_apply with its preview_id.";
+fingerprint pinned there. No tool changes the contract or the baseline, and flagged \
+credentials are always redacted. A baselined finding is existing debt, not a pass. To fix: fix_preview, review the diff, then fix_apply with its preview_id.";
 
 fn server_info() -> Value {
     json!({ "name": "kv-cli", "title": "kv-cli", "version": env!("CARGO_PKG_VERSION") })

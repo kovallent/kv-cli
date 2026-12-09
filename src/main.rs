@@ -1,7 +1,9 @@
 //! kv-cli - Kovallent parameter-contract linter for Python codebases.
 
 mod audit;
+mod baseline;
 mod bundle;
+mod changed;
 mod config;
 mod configscan;
 mod fix;
@@ -16,13 +18,14 @@ mod sql;
 mod yamlscan;
 
 use audit::{Engine, Finding, Scope};
+use baseline::Baseline;
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use config::{Contract, CONTRACT_FILE, DEFAULT_CONTRACT_YAML, FINGERPRINT_LEN};
 use configscan::ConfigKind;
 use payload::{
-    FileAnalysis, FileResult, FileStatus, Identity, IdentityFlags, Payload, RunMeta, SkippedFile,
-    SCHEMA_VERSION,
+    DriftKind, FileAnalysis, FileResult, FileStatus, Identity, IdentityFlags, Payload, RunMeta,
+    SkippedFile, Suppression, SCHEMA_VERSION,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -36,11 +39,14 @@ use std::process::ExitCode;
 /// | 0    | compliant - nothing to report |
 /// | 1    | findings - this change does not satisfy the contract |
 /// | 2    | tool error - kv-cli could not complete the run |
-/// | 3    | contract drift - the local contract is not the expected one |
+/// | 3    | drift (contract or baseline) - the run was not judged by the pinned contract or the pinned baseline |
 ///
 /// Drift is deliberately not folded into 1: "this developer's code is
 /// non-compliant" and "this repository's contract was weakened" are different
-/// incidents with different owners.
+/// incidents with different owners. Contract drift and baseline drift share 3
+/// (ADR 0007, decision 5): both mean the run was not judged by the pinned
+/// rules, and both go to whoever owns the pins. `run.drift_kind` tells them
+/// apart.
 const EXIT_OK: u8 = 0;
 const EXIT_FINDINGS: u8 = 1;
 const EXIT_ERROR: u8 = 2;
@@ -88,7 +94,7 @@ const EXTENSION_LINE: &str =
         "  0  compliant\n",
         "  1  findings\n",
         "  2  tool error\n",
-        "  3  contract drift (see --expect-contract)\n",
+        "  3  drift (contract or baseline; see --expect-contract, --expect-baseline)\n",
         "\n",
         "In your editor: the kv-cli extension for VS Code and Cursor runs these checks on save.\n",
         "  VS Code: ",
@@ -135,8 +141,12 @@ enum Command {
         kv-cli audit src/ dags/etl.py         scan some paths only\n  \
         kv-cli audit --strict                 fail on warnings too (CI)\n  \
         kv-cli audit --show-clean             list the clean files too, with their scope\n  \
-        kv-cli audit --format json > out.json machine-readable payload\n\n\
-        Exit codes: 0 compliant, 1 findings, 2 tool error, 3 contract drift.\n\
+        kv-cli audit --format json > out.json machine-readable payload\n  \
+        kv-cli audit --baseline .kovallent-baseline.json\n                                      \
+        gate on findings the baseline doesn't record\n  \
+        kv-cli audit --changed-since origin/main\n                                      \
+        audit only this branch's changed files\n\n\
+        Exit codes: 0 compliant, 1 findings, 2 tool error, 3 drift (contract or baseline).\n\
         Run `kv-cli explain KV001` for what a rule checks and how to fix it.")]
     Audit {
         /// Files or directories to scan.
@@ -155,12 +165,42 @@ enum Command {
         /// payload always lists every file.
         #[arg(long)]
         show_clean: bool,
+        /// List each finding an in-code marker silenced (text output). The
+        /// summary line counts them on every run, and the JSON payload lists
+        /// them in run.suppressions.
+        #[arg(long)]
+        show_suppressed: bool,
+        /// List baselined findings too (text output). Without it, file blocks
+        /// show only findings the baseline doesn't record.
+        #[arg(long)]
+        show_baselined: bool,
         /// Fingerprint the local contract is expected to have. On mismatch the
         /// run exits 3 (contract drift) instead of 0 or 1. The authoritative
         /// value must live somewhere the pull-request author cannot edit - an
         /// Actions organization variable, or later a server-issued hash.
         #[arg(long, value_name = "SHA")]
         expect_contract: Option<String>,
+        /// Baseline file written by `kv-cli baseline write`. A finding it
+        /// records, within its count, is reported as baselined and doesn't
+        /// gate; anything beyond it gates as usual. Never discovered: only the
+        /// file named here is applied.
+        #[arg(long, value_name = "FILE")]
+        baseline: Option<PathBuf>,
+        /// Fingerprint the baseline is expected to have, as `baseline write`
+        /// prints it. On mismatch the run exits 3 (baseline drift). Pin it
+        /// where the pull-request author cannot edit it, as for
+        /// --expect-contract. Needs --baseline.
+        #[arg(long, value_name = "SHA")]
+        expect_baseline: Option<String>,
+        /// Gate on any suppression marker the baseline doesn't record, as an
+        /// error. Needs --baseline.
+        #[arg(long)]
+        fail_on_new_suppressions: bool,
+        /// Audit only files changed since the merge base of REF and HEAD,
+        /// including uncommitted and untracked ones. Audits the whole tree
+        /// when the contract, a dbt_project.yml or a databricks.yml changed.
+        #[arg(long, value_name = "REF")]
+        changed_since: Option<String>,
         /// Repository as `owner/name`. Read from the CI environment when
         /// omitted; never guessed.
         #[arg(long, value_name = "OWNER/NAME")]
@@ -175,6 +215,17 @@ enum Command {
 
     /// Print the JSON payload schema that this build emits.
     Schema,
+
+    /// Write the baseline file that `kv-cli audit --baseline` reads.
+    #[command(after_help = "Examples:\n  \
+        kv-cli baseline write           snapshot today's findings\n  \
+        kv-cli baseline write --prune   drop the entries that are fixed\n\n\
+        The file is .kovallent-baseline.json, beside the contract. Pin the\n\
+        fingerprint it prints with `kv-cli audit --expect-baseline`.")]
+    Baseline {
+        #[command(subcommand)]
+        action: BaselineAction,
+    },
 
     /// Check, show or describe the `.kovallent.yaml` contract itself.
     Contract {
@@ -256,6 +307,29 @@ enum ContractAction {
     Schema,
 }
 
+#[derive(Subcommand)]
+enum BaselineAction {
+    /// Audit the whole project and write its findings and suppressions to
+    /// `.kovallent-baseline.json`, beside the contract. Prints the file's
+    /// fingerprint, for --expect-baseline.
+    Write {
+        /// Directory to start from. The whole project is audited: the folder
+        /// holding the contract found from here, or this folder without one.
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Contract file to use (defaults to the nearest `.kovallent.yaml`).
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+        /// Only remove: drop entries the tree no longer produces and lower
+        /// counts to what it has. Never adds an entry or raises a count.
+        #[arg(long)]
+        prune: bool,
+        /// Refused: a baseline is a snapshot of the whole tree.
+        #[arg(long, value_name = "REF", hide = true)]
+        changed_since: Option<String>,
+    },
+}
+
 #[derive(Copy, Clone, PartialEq, Eq, ValueEnum)]
 enum Format {
     Text,
@@ -272,7 +346,7 @@ fn main() -> ExitCode {
 
     let machine_output = emits_machine_output(&cli.command);
     // `init` ends with its own prompt, the editor extension.
-    let prompted = matches!(cli.command, Command::Init { .. });
+    let prompted = matches!(cli.command, Command::Init { .. } | Command::Baseline { .. });
     // Set when the run surfaced exposed credentials.
     let mut credentials_warned = false;
 
@@ -284,17 +358,33 @@ fn main() -> ExitCode {
             format,
             strict,
             show_clean,
+            show_suppressed,
+            show_baselined,
             expect_contract,
+            baseline,
+            expect_baseline,
+            fail_on_new_suppressions,
+            changed_since,
             repo,
             commit,
             branch,
         } => cmd_audit(
             &paths,
-            config.as_deref(),
+            &AuditOptions {
+                config: config.as_deref(),
+                strict,
+                expect_contract: expect_contract.as_deref(),
+                baseline: baseline.as_deref().map(BaselineSource::File),
+                expect_baseline: expect_baseline.as_deref(),
+                fail_on_new_suppressions,
+                changed_since: changed_since.as_deref(),
+            },
             format,
-            strict,
-            show_clean,
-            expect_contract.as_deref(),
+            Show {
+                clean: show_clean,
+                suppressed: show_suppressed,
+                baselined: show_baselined,
+            },
             &IdentityFlags {
                 repo: repo.as_deref(),
                 commit: commit.as_deref(),
@@ -302,6 +392,15 @@ fn main() -> ExitCode {
             },
         ),
         Command::Schema => cmd_schema(),
+        Command::Baseline {
+            action:
+                BaselineAction::Write {
+                    dir,
+                    config,
+                    prune,
+                    changed_since,
+                },
+        } => cmd_baseline_write(&dir, config.as_deref(), prune, changed_since.as_deref()),
         Command::Contract { action } => match action {
             ContractAction::Check { files, config } => {
                 cmd_contract_check(&files, config.as_deref())
@@ -988,27 +1087,102 @@ fn root_of(paths: &[PathBuf]) -> PathBuf {
 /// as "no expectation" would turn the gate off exactly when someone thinks it
 /// is on. Every malformed value is a tool error, never a pass.
 fn parse_expected_contract(raw: &str) -> Result<String, String> {
+    parse_expected(
+        "--expect-contract",
+        raw,
+        "`kv-cli audit --format json` reports the current value at run.contract_sha256",
+    )
+}
+
+/// As [`parse_expected_contract`], for `--expect-baseline` (ADR 0007,
+/// decision 5): the same rules, so an empty pin is exit 2, never a pass.
+fn parse_expected_baseline(raw: &str) -> Result<String, String> {
+    parse_expected(
+        "--expect-baseline",
+        raw,
+        "`kv-cli baseline write` prints the current value, and `kv-cli audit --baseline <file> \
+         --format json` reports it at run.baseline_sha256",
+    )
+}
+
+fn parse_expected(flag: &str, raw: &str, where_to_look: &str) -> Result<String, String> {
     let value = raw.trim().to_ascii_lowercase();
     if value.is_empty() {
-        return Err(
-            "--expect-contract was given an empty value; if it comes from a CI \
+        return Err(format!(
+            "{flag} was given an empty value; if it comes from a CI \
              variable, that variable is unset"
-                .into(),
-        );
+        ));
     }
     if !value.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!(
-            "--expect-contract expects a hex fingerprint, got {raw:?}"
-        ));
+        return Err(format!("{flag} expects a hex fingerprint, got {raw:?}"));
     }
     if value.len() != FINGERPRINT_LEN {
         return Err(format!(
-            "--expect-contract expects a {FINGERPRINT_LEN}-character fingerprint, got {}; \
-             `kv-cli audit --format json` reports the current value at run.contract_sha256",
+            "{flag} expects a {FINGERPRINT_LEN}-character fingerprint, got {}; {where_to_look}",
             value.len()
         ));
     }
     Ok(value)
+}
+
+/// Where a run's baseline comes from.
+#[derive(Clone, Copy)]
+pub enum BaselineSource<'a> {
+    /// `--baseline <file>`: only the file named is applied.
+    File(&'a Path),
+    /// The MCP `audit` tool: `.kovallent-baseline.json` beside the discovered
+    /// contract, when there is one, read-only (ADR 0007, decision 7). The
+    /// agent can neither choose another file nor turn it off.
+    BesideContract,
+}
+
+/// Every option that changes what a run concludes.
+#[derive(Default)]
+pub struct AuditOptions<'a> {
+    pub config: Option<&'a Path>,
+    pub strict: bool,
+    pub expect_contract: Option<&'a str>,
+    pub baseline: Option<BaselineSource<'a>>,
+    pub expect_baseline: Option<&'a str>,
+    pub fail_on_new_suppressions: bool,
+    pub changed_since: Option<&'a str>,
+}
+
+/// What the text output lists beyond new findings.
+#[derive(Clone, Copy, Default)]
+pub struct Show {
+    pub clean: bool,
+    pub suppressed: bool,
+    pub baselined: bool,
+}
+
+/// A baseline as a run applied it.
+struct AppliedBaseline {
+    /// As given, for display and the payload.
+    path: PathBuf,
+    sha256: String,
+    /// The contract the baseline was taken against.
+    contract_sha256: String,
+    /// Entries the run no longer produces, in files it scanned.
+    resolved: Vec<baseline::Entry>,
+}
+
+/// What `--changed-since` did to a run.
+enum Scoping {
+    /// The run was narrowed to the changed files.
+    Changed(payload::ScopedTo),
+    /// `file` decides how other files are read and changed, so the whole tree
+    /// was audited.
+    Widened { changed_since: String, file: String },
+}
+
+impl Scoping {
+    fn scoped_to(&self) -> Option<&payload::ScopedTo> {
+        match self {
+            Scoping::Changed(s) => Some(s),
+            Scoping::Widened { .. } => None,
+        }
+    }
 }
 
 /// Everything the reporters need about a completed run.
@@ -1017,6 +1191,7 @@ struct RunReport<'a> {
     contract_path: Option<&'a Path>,
     fingerprint: &'a str,
     expected: Option<&'a str>,
+    /// Contract drift.
     drift: bool,
     skipped: &'a [SkippedFile],
     detected: &'a BTreeMap<&'static str, usize>,
@@ -1024,14 +1199,29 @@ struct RunReport<'a> {
     errors: usize,
     /// Intrinsic warning-severity findings.
     warnings: usize,
+    /// Error-severity findings a baseline doesn't record: all of them without
+    /// one.
+    new_errors: usize,
+    new_warnings: usize,
+    /// Suppressions the applied baseline doesn't record; 0 without one.
+    new_suppressions: usize,
     /// How many findings gate this run, after `strict` is applied.
     gating: usize,
     strict: bool,
     scope: Scope,
     /// Every resolved file, sorted by path.
     file_results: &'a [FileResult],
-    /// List clean files in the text output.
-    show_clean: bool,
+    /// Each resolved file's path in the order it was audited, which is the
+    /// order of `findings`. Text output lists files in this order.
+    audit_order: &'a [String],
+    suppressions: &'a [Suppression],
+    baseline: Option<&'a AppliedBaseline>,
+    baseline_expected: Option<&'a str>,
+    baseline_drift: bool,
+    drift_kind: Option<DriftKind>,
+    fail_on_new_suppressions: bool,
+    scoping: Option<&'a Scoping>,
+    show: Show,
     identity: &'a IdentityFlags<'a>,
     /// Symlinks the walk did not follow; see `audit::Collected`.
     symlinks_not_followed: usize,
@@ -1053,10 +1243,21 @@ struct AuditRun {
     detected: BTreeMap<&'static str, usize>,
     errors: usize,
     warnings: usize,
+    new_errors: usize,
+    new_warnings: usize,
+    new_suppressions: usize,
     gating: usize,
     strict: bool,
     scope: Scope,
     file_results: Vec<FileResult>,
+    audit_order: Vec<String>,
+    suppressions: Vec<Suppression>,
+    baseline: Option<AppliedBaseline>,
+    baseline_expected: Option<String>,
+    baseline_drift: bool,
+    drift_kind: Option<DriftKind>,
+    fail_on_new_suppressions: bool,
+    scoping: Option<Scoping>,
     symlinks_not_followed: usize,
     named_excluded: usize,
     /// The exit code `kv-cli audit` returns for this run.
@@ -1064,7 +1265,7 @@ struct AuditRun {
 }
 
 impl AuditRun {
-    fn report<'a>(&'a self, show_clean: bool, identity: &'a IdentityFlags<'a>) -> RunReport<'a> {
+    fn report<'a>(&'a self, show: Show, identity: &'a IdentityFlags<'a>) -> RunReport<'a> {
         RunReport {
             files: &self.files,
             contract_path: self.contract_path.as_deref(),
@@ -1075,11 +1276,22 @@ impl AuditRun {
             detected: &self.detected,
             errors: self.errors,
             warnings: self.warnings,
+            new_errors: self.new_errors,
+            new_warnings: self.new_warnings,
+            new_suppressions: self.new_suppressions,
             gating: self.gating,
             strict: self.strict,
             scope: self.scope,
             file_results: &self.file_results,
-            show_clean,
+            audit_order: &self.audit_order,
+            suppressions: &self.suppressions,
+            baseline: self.baseline.as_ref(),
+            baseline_expected: self.baseline_expected.as_deref(),
+            baseline_drift: self.baseline_drift,
+            drift_kind: self.drift_kind,
+            fail_on_new_suppressions: self.fail_on_new_suppressions,
+            scoping: self.scoping.as_ref(),
+            show,
             identity,
             symlinks_not_followed: self.symlinks_not_followed,
             named_excluded: self.named_excluded,
@@ -1089,15 +1301,13 @@ impl AuditRun {
 
 fn cmd_audit(
     paths: &[PathBuf],
-    config: Option<&Path>,
+    opts: &AuditOptions,
     format: Format,
-    strict: bool,
-    show_clean: bool,
-    expect_contract: Option<&str>,
+    show: Show,
     identity: &IdentityFlags,
 ) -> Result<u8, String> {
-    let run = run_audit(paths, config, strict, expect_contract)?;
-    let report = run.report(show_clean, identity);
+    let run = run_audit(paths, opts)?;
+    let report = run.report(show, identity);
     match format {
         Format::Json => print_json(&run.findings, &report)?,
         Format::Sarif => print_sarif(&run.findings, &report)?,
@@ -1106,22 +1316,201 @@ fn cmd_audit(
     Ok(run.code)
 }
 
+/// `kv-cli baseline write [--prune]` (ADR 0007, decision 2): audit the whole
+/// project and write `.kovallent-baseline.json` beside the contract.
+fn cmd_baseline_write(
+    dir: &Path,
+    config: Option<&Path>,
+    prune: bool,
+    changed_since: Option<&str>,
+) -> Result<u8, String> {
+    if changed_since.is_some() {
+        return Err(
+            "baseline write takes no --changed-since: a baseline is a snapshot of \
+                    the whole tree"
+                .into(),
+        );
+    }
+    if !dir.is_dir() {
+        return Err(format!(
+            "baseline write audits a whole project, and {} is not a directory",
+            dir.display()
+        ));
+    }
+    // The whole project, whatever folder it starts from: a baseline of part of
+    // the tree would read everything else as new, and pruning it would drop
+    // every entry outside that part.
+    let contract_path = match config {
+        Some(c) => Some(c.to_path_buf()),
+        None => Contract::discover(dir),
+    };
+    let root = project_root(contract_path.as_deref(), &[dir.to_path_buf()]);
+    let root = if root.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        root
+    };
+    let run = run_audit(
+        std::slice::from_ref(&root),
+        &AuditOptions {
+            config,
+            ..AuditOptions::default()
+        },
+    )?;
+    let file = root.join(baseline::BASELINE_FILE);
+    let previous = if file.exists() {
+        Some(Baseline::load(&file).map_err(|e| format!("{e}; delete it to write a new baseline"))?)
+    } else {
+        None
+    };
+    let now = Baseline::from_run(&run.fingerprint, &run.findings, &run.suppressions);
+    let written = if prune {
+        previous
+            .as_ref()
+            .ok_or_else(|| {
+                format!(
+                    "--prune needs an existing baseline, and {} does not exist; run \
+                     `kv-cli baseline write` first",
+                    tidy_path(&file).display()
+                )
+            })?
+            .pruned(&now)
+    } else {
+        now
+    };
+    std::fs::write(&file, written.to_file_string())
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+
+    let shown = tidy_path(&file).display().to_string();
+    println!(
+        "{} {}  {}  {} file{}",
+        "kv-cli".bold(),
+        "baseline write".cyan().bold(),
+        shown.dimmed(),
+        run.files.len(),
+        if run.files.len() == 1 { "" } else { "s" }
+    );
+    println!(
+        "  {} contract {}",
+        "\u{b7}".dimmed(),
+        run.fingerprint.bold()
+    );
+    let occurrences = |entries: &[baseline::Entry]| -> (usize, String) {
+        let total = entries.iter().map(|e| e.count).sum();
+        let codes = by_code(
+            entries
+                .iter()
+                .flat_map(|e| std::iter::repeat_n(e.code.as_str(), e.count)),
+        );
+        (total, codes)
+    };
+    for (what, entries) in [
+        ("findings", &written.findings),
+        ("suppressions", &written.suppressions),
+    ] {
+        let (total, codes) = occurrences(entries);
+        if total == 0 {
+            println!("  {} {what}: 0", "\u{b7}".dimmed());
+        } else {
+            println!(
+                "  {} {what}: {total} ({codes}) in {} entr{}",
+                "\u{b7}".dimmed(),
+                entries.len(),
+                if entries.len() == 1 { "y" } else { "ies" }
+            );
+        }
+    }
+    match &previous {
+        Some(p) => {
+            let c = written.change_from(p);
+            println!(
+                "  {} since the previous file: {} added, {} removed, {} recounted",
+                "\u{b7}".dimmed(),
+                c.added,
+                c.removed,
+                c.recounted
+            );
+        }
+        None => println!("  {} a new file", "\u{b7}".dimmed()),
+    }
+    if !run.skipped.is_empty() {
+        println!(
+            "  {} {} skipped file{} not baselined: a file kv-cli could not fully read always \
+             gates on its own terms",
+            "\u{b7}".dimmed(),
+            run.skipped.len(),
+            if run.skipped.len() == 1 { "" } else { "s" }
+        );
+    }
+    let fingerprint = written.fingerprint();
+    println!("{} {shown}", "WROTE".green().bold());
+    println!("  fingerprint {}", fingerprint.bold());
+    println!(
+        "{}",
+        format!("  pin it: kv-cli audit --baseline {shown} --expect-baseline {fingerprint}")
+            .dimmed()
+    );
+    Ok(EXIT_OK)
+}
+
+/// The engine that reads every file as if it carried no marker: the
+/// contract with both `ignore_marker`s emptied. Auditing a marked file with it
+/// too, and subtracting what the first pass reported, gives exactly the
+/// findings the markers silenced, after the same de-duplication. `None` when
+/// the contract sets no marker, so nothing can be suppressed.
+fn unmarked_engine(engine: &Engine) -> Result<Option<Engine>, String> {
+    let c = &engine.contract;
+    if c.secrets.ignore_marker.is_empty() && c.infrastructure.ignore_marker.is_empty() {
+        return Ok(None);
+    }
+    let mut contract = c.clone();
+    contract.secrets.ignore_marker.clear();
+    contract.infrastructure.ignore_marker.clear();
+    Engine::new(contract).map(Some)
+}
+
 /// Audit `paths` and decide the exit code, printing nothing. `Err` is a tool
 /// error: exit 2.
-fn run_audit(
-    paths: &[PathBuf],
-    config: Option<&Path>,
-    strict: bool,
-    expect_contract: Option<&str>,
-) -> Result<AuditRun, String> {
+fn run_audit(paths: &[PathBuf], opts: &AuditOptions) -> Result<AuditRun, String> {
+    // A pin or a gate that silently does nothing is a gate that is off.
+    if opts.baseline.is_none() {
+        if opts.expect_baseline.is_some() {
+            return Err(
+                "--expect-baseline needs --baseline: there is no baseline to compare".into(),
+            );
+        }
+        if opts.fail_on_new_suppressions {
+            return Err(
+                "--fail-on-new-suppressions needs --baseline: without one, nothing \
+                        tells a new marker from an old one"
+                    .into(),
+            );
+        }
+    }
+    let strict = opts.strict;
     let root = root_of(paths);
-    let (engine, contract_path) = load_engine(config, &root)?;
+    let (engine, contract_path) = load_engine(opts.config, &root)?;
     // Findings are born with a normalized path so their identity does not
     // depend on how the scan was invoked. Prefer the directory holding the
     // discovered contract; fall back to the invocation root.
     let base = project_root(contract_path.as_deref(), paths);
+    let loaded: Option<(PathBuf, Baseline)> = match opts.baseline {
+        None => None,
+        Some(BaselineSource::File(p)) => Some((p.to_path_buf(), Baseline::load(p)?)),
+        Some(BaselineSource::BesideContract) => match &contract_path {
+            Some(c) => {
+                let p = c.with_file_name(baseline::BASELINE_FILE);
+                if p.is_file() {
+                    Some((p.clone(), Baseline::load(&p)?))
+                } else {
+                    None
+                }
+            }
+            None => None,
+        },
+    };
     let audit::Collected {
-        files,
+        mut files,
         symlinks_not_followed,
         named_excluded,
         sql_models,
@@ -1136,7 +1525,45 @@ fn run_audit(
         return Err(no_files_error(paths, &engine.contract.scan.include));
     }
 
+    // Narrowed after the walk, so scan.include, scan.exclude and the paths
+    // given still decide what is in scope, and dbt models are still found
+    // through their dbt_project.yml.
+    let scoping = match opts.changed_since {
+        None => None,
+        Some(refname) => {
+            let changed = changed::since(&base, refname)?;
+            match changed.widening_file(contract_path.as_deref()) {
+                Some(f) => Some(Scoping::Widened {
+                    changed_since: refname.to_string(),
+                    file: audit::normalize_path(&base, f),
+                }),
+                None => {
+                    files.retain(|f| f.canonicalize().is_ok_and(|c| changed.files.contains(&c)));
+                    if files.is_empty() && named_excluded == 0 {
+                        return Err(format!(
+                            "no files to audit: nothing kv-cli would audit under {} changed \
+                             since {refname} (merge base {}); a run that checks nothing \
+                             cannot pass",
+                            paths
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            &changed.base[..12.min(changed.base.len())]
+                        ));
+                    }
+                    Some(Scoping::Changed(payload::ScopedTo {
+                        changed_since: refname.to_string(),
+                        base: changed.base,
+                    }))
+                }
+            }
+        }
+    };
+
+    let unmarked = unmarked_engine(&engine)?;
     let mut findings: Vec<Finding> = Vec::new();
+    let mut suppressions: Vec<Suppression> = Vec::new();
     // Two concerns, kept apart at the source rather than merged into prose:
     // a syntax error is a claim about the code (which SkippedFile::syntax_error
     // marks as a warning, promoted under --strict); an unreadable file is a
@@ -1151,7 +1578,7 @@ fn run_audit(
     // left implicit in `files_scanned`. Built from the same outcome that feeds
     // the run's findings, skips and scope, so the two views cannot disagree.
     let mut file_results: Vec<FileResult> = Vec::with_capacity(files.len());
-    for outcome in audit_files(&engine, &base, &files, &sql_models) {
+    for outcome in audit_files(&engine, unmarked.as_ref(), &base, &files, &sql_models) {
         file_results.push(FileResult::new(
             outcome.path,
             &outcome.findings,
@@ -1160,13 +1587,30 @@ fn run_audit(
             outcome.scope,
         ));
         findings.extend(outcome.findings);
+        suppressions.extend(outcome.suppressed);
         skipped.extend(outcome.skipped);
         scope.add(outcome.scope);
         for name in outcome.frameworks {
             *detected.entry(name).or_insert(0) += 1;
         }
     }
+    let audit_order: Vec<String> = file_results.iter().map(|f| f.path.clone()).collect();
     file_results.sort_by(|a, b| a.path.cmp(&b.path));
+    suppressions.sort_by(|a, b| (&a.path, a.line, a.code).cmp(&(&b.path, b.line, b.code)));
+
+    // The baseline changes what gates, never what is true: severities, the
+    // counts below, each file's status and the scope are as they would be
+    // without one (ADR 0007, decision 3).
+    let baseline = loaded.map(|(path, b)| {
+        let scanned: HashSet<&str> = file_results.iter().map(|f| f.path.as_str()).collect();
+        let resolved = b.apply(&mut findings, &mut suppressions, &scanned);
+        AppliedBaseline {
+            path,
+            sha256: b.fingerprint(),
+            contract_sha256: b.contract_sha256,
+            resolved,
+        }
+    });
 
     // Counts are intrinsic: what each finding *is*, not what `--strict` makes
     // it. Folding the policy in here would leave the payload unable to say how
@@ -1174,23 +1618,61 @@ fn run_audit(
     // across repositories with different strictness settings.
     let errors = findings.iter().filter(|f| f.severity.is_error()).count();
     let warnings = findings.len() - errors;
+    let new: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.baselined != Some(true))
+        .collect();
+    let new_errors = new.iter().filter(|f| f.severity.is_error()).count();
+    let new_warnings = new.len() - new_errors;
+    let new_suppressions = suppressions
+        .iter()
+        .filter(|s| s.baselined == Some(false))
+        .count();
     // Gating is a separate question, and it is the one the exit code answers.
     // Skipped files join on the same terms as findings: their severity is
     // intrinsic (a syntax error is a warning, an unreadable file is always an
     // error), and --strict promotes warnings to gating either way. No file can
     // pass the gate by virtue of having failed to be analysed. A file kv-cli
-    // has no reader for never gates: it isn't broken, just not covered.
+    // has no reader for never gates: it isn't broken, just not covered. A
+    // baselined finding never gates; a new suppression does when asked to.
     let skip_gating = skipped.iter().filter(|s| s.gates(strict)).count();
-    let gating = if strict { findings.len() } else { errors } + skip_gating;
+    let gating = if strict { new.len() } else { new_errors }
+        + skip_gating
+        + if opts.fail_on_new_suppressions {
+            new_suppressions
+        } else {
+            0
+        };
 
     let fingerprint = engine.contract.fingerprint();
-    let expected = expect_contract.map(parse_expected_contract).transpose()?;
+    let expected = opts
+        .expect_contract
+        .map(parse_expected_contract)
+        .transpose()?;
+    let baseline_expected = opts
+        .expect_baseline
+        .map(parse_expected_baseline)
+        .transpose()?;
     let drift = expected.as_deref().is_some_and(|e| e != fingerprint);
+    // A baseline is taken against a contract, so it is not compared under a
+    // contract other than the pinned one: with both pins failing, the run
+    // reports contract drift and leaves the baseline unevaluated.
+    let baseline_drift = !drift
+        && baseline_expected
+            .as_deref()
+            .is_some_and(|e| baseline.as_ref().map(|b| b.sha256.as_str()) != Some(e));
+    let drift_kind = if drift {
+        Some(DriftKind::Contract)
+    } else if baseline_drift {
+        Some(DriftKind::Baseline)
+    } else {
+        None
+    };
 
-    // Drift outranks findings: if the contract is not the expected one, the
-    // findings were computed against the wrong rules and the two failures
+    // Drift outranks findings: if the rules are not the expected ones, the
+    // findings were judged against the wrong rules and the two failures
     // escalate to different people.
-    let code = if drift {
+    let code = if drift_kind.is_some() {
         EXIT_DRIFT
     } else if gating > 0 {
         EXIT_FINDINGS
@@ -1208,10 +1690,21 @@ fn run_audit(
         detected,
         errors,
         warnings,
+        new_errors,
+        new_warnings,
+        new_suppressions,
         gating,
         strict,
         scope,
         file_results,
+        audit_order,
+        suppressions,
+        baseline,
+        baseline_expected,
+        baseline_drift,
+        drift_kind,
+        fail_on_new_suppressions: opts.fail_on_new_suppressions,
+        scoping,
         symlinks_not_followed,
         named_excluded,
         code,
@@ -1227,6 +1720,8 @@ struct FileOutcome {
     scope: Scope,
     frameworks: Vec<&'static str>,
     analysis: FileAnalysis,
+    /// What the file's markers silenced; see [`audit_file_and_suppressions`].
+    suppressed: Vec<Suppression>,
 }
 
 impl FileOutcome {
@@ -1239,8 +1734,79 @@ impl FileOutcome {
             scope: Scope::default(),
             frameworks: Vec::new(),
             analysis,
+            suppressed: Vec::new(),
         }
     }
+}
+
+/// [`audit_file`], plus the findings its markers silenced (ADR 0007,
+/// decision 1): the file audited again by `unmarked`, which honours no
+/// marker, less what the first pass reported. What is left is exactly what a
+/// marker silenced, after the de-duplication the checks already apply, so
+/// one marker over one secret is one suppression. Only a file whose text
+/// holds a marker is audited twice; the first pass is the audit as it always
+/// was, so no finding changes.
+fn audit_file_and_suppressions(
+    engine: &Engine,
+    unmarked: Option<&Engine>,
+    base: &Path,
+    file: &Path,
+    bundles: &HashSet<PathBuf>,
+    sql_models: &HashSet<PathBuf>,
+) -> FileOutcome {
+    let mut outcome = audit_file(engine, base, file, bundles, sql_models);
+    let Some(unmarked) = unmarked else {
+        return outcome;
+    };
+    let c = &engine.contract;
+    let markers = [&c.secrets.ignore_marker, &c.infrastructure.ignore_marker];
+    let marked = read_source_raw(file).is_ok_and(|src| {
+        markers
+            .iter()
+            .any(|m| !m.is_empty() && src.contains(m.as_str()))
+    });
+    if marked {
+        let all = audit_file(unmarked, base, file, bundles, sql_models).findings;
+        outcome.suppressed = silenced(&outcome.findings, all, c);
+    }
+    outcome
+}
+
+/// The findings in `all` that `reported` doesn't have, as suppressions.
+fn silenced(reported: &[Finding], all: Vec<Finding>, contract: &Contract) -> Vec<Suppression> {
+    let mut left: HashMap<(usize, &str, String), usize> = HashMap::new();
+    for f in reported {
+        *left
+            .entry((f.line, f.code, f.fingerprint.clone()))
+            .or_insert(0) += 1;
+    }
+    let mut out = Vec::new();
+    for f in all {
+        if let Some(n) = left.get_mut(&(f.line, f.code, f.fingerprint.clone())) {
+            if *n > 0 {
+                *n -= 1;
+                continue;
+            }
+        }
+        let marker = match f.code {
+            audit::CODE_HARDCODED_SECRET => &contract.secrets.ignore_marker,
+            audit::CODE_HARDCODED_INFRA => &contract.infrastructure.ignore_marker,
+            // Only KV002 and KV003 have markers.
+            _ => continue,
+        };
+        out.push(Suppression {
+            path: f.path,
+            line: f.line,
+            code: f.code,
+            symbol: f.symbol,
+            subject: f.subject,
+            marker: marker.clone(),
+            fingerprint: f.fingerprint,
+            baselined: None,
+            message: f.message,
+        });
+    }
+    out
 }
 
 fn audit_file(
@@ -1329,6 +1895,7 @@ fn audit_file(
             FileAnalysis::Full
         },
         path: rel,
+        suppressed: Vec::new(),
     }
 }
 
@@ -1367,6 +1934,7 @@ fn audit_sql(engine: &Engine, rel: String, src: &str) -> FileOutcome {
 /// order, so the output is identical to a sequential run's.
 fn audit_files(
     engine: &Engine,
+    unmarked: Option<&Engine>,
     base: &Path,
     files: &[PathBuf],
     sql_models: &HashSet<PathBuf>,
@@ -1389,7 +1957,7 @@ fn audit_files(
     if workers <= 1 {
         return files
             .iter()
-            .map(|f| audit_file(engine, base, f, bundles, sql_models))
+            .map(|f| audit_file_and_suppressions(engine, unmarked, base, f, bundles, sql_models))
             .collect();
     }
 
@@ -1405,7 +1973,12 @@ fn audit_files(
                         let Some(file) = files.get(i) else {
                             return done;
                         };
-                        done.push((i, audit_file(engine, base, file, bundles, sql_models)));
+                        done.push((
+                            i,
+                            audit_file_and_suppressions(
+                                engine, unmarked, base, file, bundles, sql_models,
+                            ),
+                        ));
                     }
                 })
             })
@@ -1472,6 +2045,16 @@ fn build_payload<'a>(findings: &'a [Finding], r: &RunReport) -> Payload<'a> {
                 .collect(),
             scope: r.scope,
             files: r.file_results.to_vec(),
+            suppressions: r.suppressions.to_vec(),
+            baseline_path: r.baseline.map(|b| slash_path(&b.path)),
+            baseline_sha256: r.baseline.map(|b| b.sha256.clone()),
+            baseline_contract_sha256: r.baseline.map(|b| b.contract_sha256.clone()),
+            baseline_expected: r.baseline_expected.map(str::to_string),
+            baseline_drift: r.baseline_drift,
+            baseline_resolved: r.baseline.map(|b| b.resolved.clone()).unwrap_or_default(),
+            fail_on_new_suppressions: r.fail_on_new_suppressions,
+            drift_kind: r.drift_kind,
+            scoped_to: r.scoping.and_then(Scoping::scoped_to).cloned(),
         },
         findings,
     }
@@ -1498,12 +2081,38 @@ fn print_sarif(findings: &[Finding], r: &RunReport) -> Result<(), String> {
         contract_sha256: r.fingerprint,
         contract_path: r.contract_path.map(slash_path),
         schema_version: SCHEMA_VERSION,
+        baseline_applied: r.baseline.is_some(),
+        drift: drift_notice(r),
     };
     println!(
         "{}",
         serde_json::to_string_pretty(&sarif::log(&input)).map_err(|e| e.to_string())?
     );
     Ok(())
+}
+
+/// Which pin a drifted run failed, for the SARIF log's notification.
+fn drift_notice(r: &RunReport) -> Option<sarif::Drift> {
+    match r.drift_kind? {
+        DriftKind::Contract => Some(sarif::Drift {
+            kind: DriftKind::Contract,
+            file: r
+                .contract_path
+                .map(|p| tidy_path(p).display().to_string())
+                .unwrap_or_else(|| "the built-in default contract".to_string()),
+            expected: r.expected.unwrap_or_default().to_string(),
+            actual: r.fingerprint.to_string(),
+        }),
+        DriftKind::Baseline => Some(sarif::Drift {
+            kind: DriftKind::Baseline,
+            file: r
+                .baseline
+                .map(|b| tidy_path(&b.path).display().to_string())
+                .unwrap_or_default(),
+            expected: r.baseline_expected.unwrap_or_default().to_string(),
+            actual: r.baseline.map(|b| b.sha256.clone()).unwrap_or_default(),
+        }),
+    }
 }
 
 fn print_text(findings: &[Finding], r: &RunReport) {
@@ -1520,6 +2129,43 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         if r.files.len() == 1 { "" } else { "s" }
     );
     println!("  {} contract {}", "\u{b7}".dimmed(), r.fingerprint.bold());
+    if let Some(b) = r.baseline {
+        println!(
+            "  {} baseline {}  {}",
+            "\u{b7}".dimmed(),
+            b.sha256.bold(),
+            tidy_path(&b.path).display().to_string().dimmed()
+        );
+        if b.contract_sha256 != r.fingerprint {
+            println!(
+                "  {} {}",
+                "\u{b7}".dimmed(),
+                format!(
+                    "the baseline was taken against contract {}, not this one; \
+                     rewrite it with `kv-cli baseline write`",
+                    b.contract_sha256
+                )
+                .yellow()
+            );
+        }
+    }
+    match r.scoping {
+        Some(Scoping::Changed(s)) => println!(
+            "  {} changed files only: since {} (merge base {})",
+            "\u{b7}".dimmed(),
+            s.changed_since.bold(),
+            &s.base[..12.min(s.base.len())]
+        ),
+        Some(Scoping::Widened {
+            changed_since,
+            file,
+        }) => println!(
+            "  {} whole tree: {file} changed since {changed_since}, and it decides how other \
+             files are read",
+            "\u{b7}".dimmed()
+        ),
+        None => {}
+    }
     if !r.detected.is_empty() {
         let list: Vec<String> = r
             .detected
@@ -1585,36 +2231,100 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         }
     }
 
-    let mut current: Option<&str> = None;
-    for f in findings {
-        if current != Some(f.path.as_str()) {
-            println!("\n{}", f.path.clone().underline());
-            current = Some(f.path.as_str());
-        }
-        // Intrinsic severity, as everywhere else: `--strict` changes what
-        // gates, which the summary line reports, not what a finding is.
-        let is_error = f.severity.is_error();
-        let label = if is_error {
-            "error".red().bold()
-        } else {
-            "warning".yellow().bold()
-        };
-        let via = match f.framework {
-            Some(name) => format!("  [{name}]").cyan().to_string(),
-            None => String::new(),
-        };
-        println!(
-            "  {:>4}  {}  {}  {}{via}",
-            f.line.to_string().dimmed(),
-            label,
-            f.code.dimmed(),
-            f.message
+    // One block per file, in the order files were audited: its findings,
+    // then, with --show-suppressed, its suppressions. With a baseline, a
+    // block shows what is new; the baselined findings are counted below and
+    // listed only when asked for.
+    enum Row<'a> {
+        Finding(&'a Finding),
+        Suppressed(&'a Suppression),
+    }
+    let rank: HashMap<&str, usize> = r
+        .audit_order
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.as_str(), i))
+        .collect();
+    // The findings a baseline doesn't record: all of them without one.
+    let fresh: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.baselined != Some(true))
+        .collect();
+    let mut rows: Vec<(&str, Row)> = findings
+        .iter()
+        .filter(|f| r.show.baselined || f.baselined != Some(true))
+        .map(|f| (f.path.as_str(), Row::Finding(f)))
+        .collect();
+    if r.show.suppressed {
+        rows.extend(
+            r.suppressions
+                .iter()
+                .map(|s| (s.path.as_str(), Row::Suppressed(s))),
         );
-        // A detail can span lines - a KV001 adds why the function is in
-        // scope - and each is indented under the finding.
-        if let Some(d) = &f.detail {
-            for line in d.lines() {
-                println!("        {}", line.dimmed());
+    }
+    // Stable, so findings keep their order and come before suppressions.
+    rows.sort_by_key(|(path, row)| {
+        (
+            rank.get(path).copied().unwrap_or(usize::MAX),
+            matches!(row, Row::Suppressed(_)),
+        )
+    });
+    let mut current: Option<&str> = None;
+    for (path, row) in rows {
+        if current != Some(path) {
+            println!("\n{}", path.to_string().underline());
+            current = Some(path);
+        }
+        match row {
+            Row::Finding(f) => {
+                // Intrinsic severity, as everywhere else: `--strict` changes
+                // what gates, which the summary line reports, not what a
+                // finding is.
+                let label = if f.severity.is_error() {
+                    "error".red().bold()
+                } else {
+                    "warning".yellow().bold()
+                };
+                let via = match f.framework {
+                    Some(name) => format!("  [{name}]").cyan().to_string(),
+                    None => String::new(),
+                };
+                let baselined = if f.baselined == Some(true) {
+                    "  (baselined)".dimmed().to_string()
+                } else {
+                    String::new()
+                };
+                println!(
+                    "  {:>4}  {}  {}  {}{via}{baselined}",
+                    f.line.to_string().dimmed(),
+                    label,
+                    f.code.dimmed(),
+                    f.message
+                );
+                // A detail can span lines - a KV001 adds why the function is
+                // in scope - and each is indented under the finding.
+                if let Some(d) = &f.detail {
+                    for line in d.lines() {
+                        println!("        {}", line.dimmed());
+                    }
+                }
+            }
+            // A suppression is listed with its marker and message only: no
+            // detail, so a KV002 shows no part of its value.
+            Row::Suppressed(s) => {
+                let new = if s.baselined == Some(false) {
+                    "  (new)".yellow().to_string()
+                } else {
+                    String::new()
+                };
+                println!(
+                    "  {:>4}  {}  {}  {}  {}{new}",
+                    s.line.to_string().dimmed(),
+                    "suppressed".dimmed().bold(),
+                    s.code.dimmed(),
+                    s.message,
+                    format!("[{}]", s.marker).dimmed()
+                );
             }
         }
     }
@@ -1622,7 +2332,7 @@ fn print_text(findings: &[Finding], r: &RunReport) {
     // A clean file is named with its scope, never called compliant on its
     // own: it may be clean because nothing in it was enforced. "Compliant"
     // stays the run-level verdict.
-    if r.show_clean {
+    if r.show.clean {
         let mut clean = r
             .file_results
             .iter()
@@ -1648,6 +2358,43 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         count(FileStatus::Clean),
         count(FileStatus::Skipped)
     );
+    // Always printed when anything was suppressed: a marker never leaves no
+    // trace (ADR 0007, decision 1).
+    if !r.suppressions.is_empty() {
+        let new = if r.baseline.is_some() && r.new_suppressions > 0 {
+            format!(", {} new", r.new_suppressions)
+        } else {
+            String::new()
+        };
+        println!(
+            "  {} suppressed: {} ({}){new}",
+            "\u{b7}".dimmed(),
+            r.suppressions.len(),
+            by_code(r.suppressions.iter().map(|s| s.code))
+        );
+    }
+    if let Some(b) = r.baseline {
+        let baselined: Vec<&str> = findings
+            .iter()
+            .filter(|f| f.baselined == Some(true))
+            .map(|f| f.code)
+            .collect();
+        if !baselined.is_empty() {
+            println!(
+                "  {} baselined: {} ({})",
+                "\u{b7}".dimmed(),
+                baselined.len(),
+                by_code(baselined.into_iter())
+            );
+        }
+        let resolved: usize = b.resolved.iter().map(|e| e.count).sum();
+        if resolved > 0 {
+            println!(
+                "  {} resolved: {resolved}, run kv-cli baseline write --prune",
+                "\u{b7}".dimmed()
+            );
+        }
+    }
 
     // Drift is reported separately from findings, and first: it says the rules
     // themselves are not the expected ones, which changes how to read
@@ -1672,22 +2419,69 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         );
         return;
     }
-
-    if findings.is_empty() && r.skipped.is_empty() {
+    if r.baseline_drift {
         println!(
-            "{} {} file{} compliant",
-            "PASS".green().bold(),
-            r.files.len(),
-            if r.files.len() == 1 { " is" } else { "s are" }
+            "{} the local baseline is not the one this repository pins",
+            "BASELINE DRIFT".red().bold()
         );
+        println!(
+            "  expected  {}",
+            r.baseline_expected.unwrap_or("<none>").green().bold()
+        );
+        println!(
+            "  local     {}",
+            r.baseline
+                .map_or("<none>", |b| b.sha256.as_str())
+                .red()
+                .bold()
+        );
+        println!(
+            "{}",
+            "  findings above were judged against the local baseline".dimmed()
+        );
+        println!(
+            "{}",
+            "  this is not a code failure - it escalates to whoever owns the pins".dimmed()
+        );
+        return;
+    }
+
+    let scoped = if r.scoping.and_then(Scoping::scoped_to).is_some() {
+        " (changed files only)".to_string()
+    } else {
+        String::new()
+    };
+    let new = if r.baseline.is_some() { "new " } else { "" };
+    let counted_suppressions = if r.fail_on_new_suppressions {
+        r.new_suppressions
+    } else {
+        0
+    };
+    if fresh.is_empty() && r.skipped.is_empty() && counted_suppressions == 0 {
+        if r.baseline.is_some() {
+            println!("{} no new findings{scoped}", "PASS".green().bold());
+        } else {
+            println!(
+                "{} {} file{} compliant{scoped}",
+                "PASS".green().bold(),
+                r.files.len(),
+                if r.files.len() == 1 { " is" } else { "s are" }
+            );
+        }
     } else {
         let mut summary = format!(
-            "{} error{}, {} warning{}",
-            r.errors,
-            if r.errors == 1 { "" } else { "s" },
-            r.warnings,
-            if r.warnings == 1 { "" } else { "s" }
+            "{} {new}error{}, {} {new}warning{}",
+            r.new_errors,
+            if r.new_errors == 1 { "" } else { "s" },
+            r.new_warnings,
+            if r.new_warnings == 1 { "" } else { "s" }
         );
+        if counted_suppressions > 0 {
+            summary.push_str(&format!(
+                ", {counted_suppressions} new suppression{}",
+                if counted_suppressions == 1 { "" } else { "s" }
+            ));
+        }
         if !r.skipped.is_empty() {
             summary.push_str(&format!(", {} skipped", r.skipped.len()));
         }
@@ -1695,28 +2489,30 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         // emitted; `--strict` changes what gates, not what anything is. A run
         // can gate purely on a skipped file even with zero findings, so the
         // note is keyed on `gating`, not on `warnings` alone.
-        let gate_note =
-            if r.gating > (r.errors + r.skipped.iter().filter(|s| s.gates(false)).count()) {
-                format!(" ({} gating under --strict)", r.gating)
-                    .dimmed()
-                    .to_string()
-            } else {
-                String::new()
-            };
+        let lenient = r.new_errors
+            + r.skipped.iter().filter(|s| s.gates(false)).count()
+            + counted_suppressions;
+        let gate_note = if r.gating > lenient {
+            format!(" ({} gating under --strict)", r.gating)
+                .dimmed()
+                .to_string()
+        } else {
+            String::new()
+        };
         if r.gating > 0 {
-            println!("{} {summary}{gate_note}", "FAIL".red().bold());
+            println!("{} {summary}{gate_note}{scoped}", "FAIL".red().bold());
             // `fix` acts on findings; it cannot help a run that failed only
             // because a file could not be read.
-            if !findings.is_empty() {
+            if !fresh.is_empty() {
                 println!(
                     "{}",
                     "run `kv-cli fix` to apply the standard fixes".dimmed()
                 );
             }
         } else {
-            println!("{} {summary}{gate_note}", "PASS".green().bold());
+            println!("{} {summary}{gate_note}{scoped}", "PASS".green().bold());
         }
-        if let Some(code) = findings.iter().map(|f| f.code).min() {
+        if let Some(code) = fresh.iter().map(|f| f.code).min() {
             println!(
                 "{}",
                 format!("run `kv-cli explain {code}` for what a rule checks and how to fix it")
@@ -1724,6 +2520,18 @@ fn print_text(findings: &[Finding], r: &RunReport) {
             );
         }
     }
+}
+
+/// `KV002 1, KV003 1`: how many of each code, in code order.
+fn by_code<'a>(codes: impl Iterator<Item = &'a str>) -> String {
+    let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+    for c in codes {
+        *n.entry(c).or_insert(0) += 1;
+    }
+    n.iter()
+        .map(|(c, k)| format!("{c} {k}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `text` in emerald (#10b981), the colour of `clean` under `--show-clean`,

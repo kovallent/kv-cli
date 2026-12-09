@@ -207,6 +207,58 @@ impl FileResult {
     }
 }
 
+/// A finding an in-code marker silenced (ADR 0007, decision 1): one that a
+/// check would have reported, on a line carrying `secrets.ignore_marker`
+/// (KV002) or `infrastructure.ignore_marker` (KV003) in a comment. Reported
+/// on every run, apart from `findings`, so a consumer that counts `findings`
+/// to recompute the gate gets the same answer as before.
+///
+/// It carries no message, no detail and no severity. A KV002 entry carries
+/// no value in any form, not even the redacted prefix a finding's detail has.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Suppression {
+    /// Normalized and forward-slashed, as in `findings`.
+    pub path: String,
+    pub line: usize,
+    pub code: &'static str,
+    pub symbol: String,
+    pub subject: String,
+    /// The marker text that matched, as the contract configures it.
+    pub marker: String,
+    /// The fingerprint the finding would have had, so a suppression is
+    /// recognised across runs and matched against a baseline.
+    pub fingerprint: String,
+    /// Set only when a baseline was applied: `true` when the baseline records
+    /// this suppression, `false` when it is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baselined: Option<bool>,
+    /// The finding's message, for `--show-suppressed`. Never serialized.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub message: String,
+}
+
+/// Which pin a drifted run failed (ADR 0007, decision 5). Both are exit 3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DriftKind {
+    /// The contract is not the one `--expect-contract` pins.
+    Contract,
+    /// The baseline is not the one `--expect-baseline` pins.
+    Baseline,
+}
+
+/// What a `--changed-since` run was narrowed to.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct ScopedTo {
+    /// The ref as given, e.g. `origin/main`.
+    pub changed_since: String,
+    /// The merge base of that ref and `HEAD` the run compared against: the
+    /// changed files are those that differ between it and the working tree,
+    /// plus untracked files that aren't ignored.
+    pub base: String,
+}
+
 /// Version of the payload shape, independent of the tool version.
 ///
 /// Bump only on a breaking payload change. The tool version moves every
@@ -269,6 +321,50 @@ pub struct RunMeta {
     /// from payloads before 0.9.0, so not required.
     #[serde(default)]
     pub files: Vec<FileResult>,
+
+    // --- suppressions and baselines (ADR 0007) --------------------------
+    // Absent from payloads before 0.17.0, so none is required.
+    /// Every finding an in-code marker silenced, sorted by path and line.
+    /// `[]` when nothing was. Not counted in `errors` or `warnings`, and
+    /// never gating unless `fail_on_new_suppressions` is true.
+    #[serde(default)]
+    pub suppressions: Vec<Suppression>,
+    /// The baseline file applied, as given to `--baseline`; `null` when the
+    /// run had none.
+    #[serde(default)]
+    pub baseline_path: Option<String>,
+    /// The applied baseline's fingerprint.
+    #[serde(default)]
+    pub baseline_sha256: Option<String>,
+    /// The contract fingerprint the applied baseline was taken against. When
+    /// it differs from `contract_sha256`, the baseline is still applied.
+    #[serde(default)]
+    pub baseline_contract_sha256: Option<String>,
+    /// The fingerprint `--expect-baseline` pinned, when one was given.
+    #[serde(default)]
+    pub baseline_expected: Option<String>,
+    /// The baseline is not the pinned one. `false` when nothing was pinned,
+    /// and when the contract drifted too: a baseline is not compared under a
+    /// contract other than the pinned one.
+    #[serde(default)]
+    pub baseline_drift: bool,
+    /// Baseline entries the run no longer produces, in files it scanned, with
+    /// `count` the number of occurrences fewer than the baseline allows.
+    /// `kv-cli baseline write --prune` removes them.
+    #[serde(default)]
+    pub baseline_resolved: Vec<crate::baseline::Entry>,
+    /// Whether a suppression the baseline doesn't record gated the run.
+    #[serde(default)]
+    pub fail_on_new_suppressions: bool,
+    /// Which pin failed when the run exited 3: `contract` or `baseline`.
+    /// `null` when neither did. Contract drift is reported when both did.
+    #[serde(default)]
+    pub drift_kind: Option<DriftKind>,
+    /// Set when `--changed-since` narrowed the run to changed files. `null`
+    /// on a whole-tree run, including one `--changed-since` widened because
+    /// the contract, a `dbt_project.yml` or a `databricks.yml` changed.
+    #[serde(default)]
+    pub scoped_to: Option<ScopedTo>,
 }
 
 /// Provenance of each run-identity field: `"flag"`, `"env:NAME"`, or absent.
@@ -565,6 +661,36 @@ mod tests {
                         ctx.scope(&analysis),
                     ),
                 ],
+                suppressions: vec![Suppression {
+                    path: "jobs/raw_ingest.py".into(),
+                    line: 9,
+                    code: "KV002",
+                    symbol: "LEGACY_TOKEN".into(),
+                    subject: "key_pattern".into(),
+                    marker: "kovallent:allow-secret".into(),
+                    fingerprint: "fde68dd3f7dafe15".into(),
+                    baselined: Some(true),
+                    message: String::new(),
+                }],
+                baseline_path: Some(".kovallent-baseline.json".into()),
+                baseline_sha256: Some("d22f0c3e21a2675a".into()),
+                baseline_contract_sha256: Some("a6edcff00199c1cf".into()),
+                baseline_expected: Some("d22f0c3e21a2675a".into()),
+                baseline_drift: false,
+                baseline_resolved: vec![crate::baseline::Entry {
+                    fingerprint: "8c1a9712d335f3b0".into(),
+                    code: "KV001".into(),
+                    path: "jobs/a.py".into(),
+                    symbol: "run".into(),
+                    subject: "dry_run".into(),
+                    count: 1,
+                }],
+                fail_on_new_suppressions: true,
+                drift_kind: Some(DriftKind::Baseline),
+                scoped_to: Some(ScopedTo {
+                    changed_since: "origin/main".into(),
+                    base: "0123456789abcdef0123456789abcdef01234567".into(),
+                }),
             },
             findings: &findings,
         };

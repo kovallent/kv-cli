@@ -6,6 +6,7 @@ use super::diff;
 use super::preview::{sha256_hex, Preview, PreviewFile, PreviewStore, Unusable};
 use super::workspace::Workspace;
 use crate::audit::{redact, Flagged};
+use crate::baseline::BASELINE_FILE;
 use crate::config::CONTRACT_FILE;
 use crate::payload::IdentityFlags;
 use schemars::JsonSchema;
@@ -112,8 +113,13 @@ payload (schema v1) unchanged, plus `exit_code` and `verdict`: PASS (0), FAIL (1
 (2). Findings are a normal result (FAIL), not a tool error. This is a local check, NOT the gate: \
 it is never compared with the contract fingerprint pinned in CI, so `run.contract_expected` is \
 always null and `run.contract_drift` always false - that means \"not checked\", not \"no drift\". \
-Whether a change passes is decided only by kv-cli's exit code in CI. Flagged values are \
-redacted.";
+The same holds for the baseline pin: `run.baseline_expected` is always null, `run.baseline_drift` \
+always false and `run.drift_kind` always null. When .kovallent-baseline.json sits beside the \
+contract, it is applied read-only, as `kv-cli audit --baseline` applies it: a finding it records \
+has `baselined: true` and doesn't gate. A baselined finding is existing debt the repository has \
+accepted for now, not a pass - it is still a finding. Findings silenced by an in-code marker are \
+listed in `run.suppressions`. Whether a change passes is decided only by kv-cli's exit code in \
+CI. Flagged values are redacted.";
 
 const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -325,9 +331,17 @@ fn audit(args: AuditArgs, ws: &Workspace, flagged: &mut Vec<Flagged>) -> ToolRes
         Ok(p) => p,
         Err(e) => return ToolResult::error(e),
     };
-    // No expected fingerprint, ever (ADR 0006, decision 3): the pin lives in
-    // CI, so the verdict here is never CONTRACT DRIFT.
-    match crate::run_audit(&paths, None, args.strict, None) {
+    // No expected fingerprint, ever (ADR 0006, decision 3): the pins live in
+    // CI, so the verdict here is never CONTRACT DRIFT or BASELINE DRIFT. The
+    // repository's baseline, beside the contract, is applied read-only; the
+    // agent can't name another or turn it off, and can't ask to gate on new
+    // suppressions or narrow the run to changed files (ADR 0007, decision 7).
+    let options = crate::AuditOptions {
+        strict: args.strict,
+        baseline: Some(crate::BaselineSource::BesideContract),
+        ..crate::AuditOptions::default()
+    };
+    match crate::run_audit(&paths, &options) {
         Ok(run) => {
             flagged.extend(diff::flagged_values(&run.findings));
             let identity = IdentityFlags {
@@ -335,7 +349,7 @@ fn audit(args: AuditArgs, ws: &Workspace, flagged: &mut Vec<Flagged>) -> ToolRes
                 commit: None,
                 branch: None,
             };
-            let report = run.report(false, &identity);
+            let report = run.report(crate::Show::default(), &identity);
             let payload = serde_json::to_value(crate::build_payload(&run.findings, &report))
                 .expect("the payload serializes");
             let verdict = match run.code {
@@ -411,13 +425,21 @@ fn frameworks() -> ToolResult {
     command_output(Ok((crate::frameworks_output(), crate::EXIT_OK)))
 }
 
-/// Refuse a planned file that is the contract, or that resolves outside the
-/// workspace - a symlink found by walking a folder, say.
+/// Refuse a planned file that is the contract or the baseline, or that
+/// resolves outside the workspace - a symlink found by walking a folder, say.
+/// `fix` never plans a change to either, so this is a second line of defence.
 pub(super) fn check_planned(ws: &Workspace, path: &Path) -> Result<(), String> {
     if path.file_name().is_some_and(|n| n == CONTRACT_FILE) {
         return Err(format!(
             "the fix would touch {}, and no tool changes the contract; nothing was \
              written",
+            slash(path)
+        ));
+    }
+    if path.file_name().is_some_and(|n| n == BASELINE_FILE) {
+        return Err(format!(
+            "the fix would touch {}, and no tool writes, prunes or edits the baseline; \
+             nothing was written",
             slash(path)
         ));
     }

@@ -135,6 +135,14 @@ pub struct Finding {
     pub report_only: Option<bool>,
     #[serde(flatten)]
     pub kind: FindingKind,
+    /// Set only when a baseline was applied (`--baseline`): `true` when this
+    /// finding is recorded in the baseline, within its count, and so does not
+    /// gate; `false` when it is new. Absent otherwise. A baselined finding
+    /// keeps its severity and counts in `run.errors`, `run.warnings` and each
+    /// file's status like any other: the baseline changes what gates, never
+    /// what is true (ADR 0007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baselined: Option<bool>,
 }
 
 pub(crate) fn ser_severity<S: serde::Serializer>(s: &Severity, ser: S) -> Result<S::Ok, S::Error> {
@@ -667,6 +675,7 @@ impl Engine {
                 detail: Some(format!("value {} - {advice}", redact(&value))),
                 framework: fw,
                 report_only: None,
+                baselined: None,
                 kind: FindingKind::HardcodedSecret {
                     detector: "key_pattern".into(),
                     key: Some(scalar.key.clone()),
@@ -752,6 +761,7 @@ impl Engine {
                 )),
                 framework,
                 report_only: None,
+                baselined: None,
                 kind: FindingKind::HardcodedInfrastructure {
                     key: (subject == "key_pattern")
                         .then(|| e.key().unwrap_or_default().to_string()),
@@ -885,6 +895,7 @@ impl Engine {
                     detail: Some(format!("matched {}", redact(mat.as_str()))),
                     framework,
                     report_only: None,
+                    baselined: None,
                     kind: FindingKind::HardcodedSecret {
                         detector: name.clone(),
                         key: None,
@@ -1243,6 +1254,7 @@ impl FileContext<'_> {
                     )),
                     framework,
                     report_only: Some(report_only),
+                    baselined: None,
                     kind: FindingKind::MissingParameter {
                         function: f.name.clone(),
                         parameter: required.name.clone(),
@@ -1304,6 +1316,7 @@ impl FileContext<'_> {
                     // `report_only` is a KV001 notion.
                     framework: None,
                     report_only: None,
+                    baselined: None,
                     kind: FindingKind::NamingConvention {
                         function: f.name.clone(),
                         rule: rule.name.clone(),
@@ -1360,6 +1373,7 @@ impl FileContext<'_> {
                 )),
                 framework,
                 report_only: None,
+                baselined: None,
                 kind: FindingKind::HardcodedSecret {
                     detector: "key_pattern".into(),
                     key: Some(b.key.clone()),
@@ -1397,6 +1411,7 @@ impl FileContext<'_> {
                     detail: Some(format!("matched {}", redact(mat.as_str()))),
                     framework,
                     report_only: None,
+                    baselined: None,
                     kind: FindingKind::HardcodedSecret {
                         detector: name.clone(),
                         key: None,
@@ -1469,6 +1484,7 @@ impl FileContext<'_> {
                 )),
                 framework,
                 report_only: None,
+                baselined: None,
                 kind: FindingKind::HardcodedSecret {
                     detector: name.clone(),
                     key: None,
@@ -1519,6 +1535,7 @@ impl FileContext<'_> {
                 ),
                 framework,
                 report_only: None,
+                baselined: None,
                 kind: FindingKind::HardcodedInfrastructure {
                     detector: "key_pattern".into(),
                     key: Some(b.key.clone()),
@@ -1561,6 +1578,7 @@ impl FileContext<'_> {
                     )),
                     framework,
                     report_only: None,
+                    baselined: None,
                     kind: FindingKind::HardcodedInfrastructure {
                         detector: name.clone(),
                         key: None,
