@@ -30,10 +30,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: kovallent/kv-cli@v0.16.1
+      - uses: kovallent/kv-cli@v0.17.0
         with:
           # An organization variable: pull-request authors cannot edit it.
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
+          # Optional, on a repository with existing findings: gate only on
+          # new ones. See docs/baselines.md.
+          # baseline: .kovallent-baseline.json
+          # expect-baseline: ${{ vars.KOVALLENT_BASELINE_SHA }}
           # Optional: upload the JSON report. Needs `id-token: write` above.
           # upload-url: https://…
 ```
@@ -44,12 +48,12 @@ Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your cont
 
 ### Pinning the Action
 
-`uses: kovallent/kv-cli@v0.16.1` runs the `action.yml` from that tag and, by default, the kv-cli binary from the same release. To pin the Action by commit SHA instead, set `version`, because a SHA names no release:
+`uses: kovallent/kv-cli@v0.17.0` runs the `action.yml` from that tag and, by default, the kv-cli binary from the same release. To pin the Action by commit SHA instead, set `version`, because a SHA names no release:
 
 ```yaml
-      - uses: kovallent/kv-cli@<full commit SHA> # v0.16.1
+      - uses: kovallent/kv-cli@<full commit SHA> # v0.17.0
         with:
-          version: v0.16.1
+          version: v0.17.0
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
 ```
 
@@ -61,6 +65,8 @@ Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your cont
 | `paths` | `.` | Files or directories to audit, separated by spaces or newlines, relative to `working-directory`. |
 | `expect-contract` | *required, no default* | The fingerprint the contract must have. Passed through even when empty, which makes kv-cli exit `2`. |
 | `strict` | `true` | Treat warnings as gating (`--strict`). Anything other than `true` or `false` is a tool error, so a typo cannot weaken the gate. |
+| `baseline` | *none* | A baseline file, such as `.kovallent-baseline.json`, relative to `working-directory`. Only findings and suppressions it doesn't record gate. Setting it also passes `--fail-on-new-suppressions`, which no input turns off. See [Baselines](baselines.md). |
+| `expect-baseline` | *none* | The fingerprint the baseline must have. Required when `baseline` is set: an unset or empty value then makes kv-cli exit `2`, as for `expect-contract`. Without `baseline`, a value is refused with exit `2`. |
 | `upload-url` | *none* | HTTPS endpoint for the JSON report. See [Uploading the report](#uploading-the-report). |
 | `working-directory` | `.` | Directory to run kv-cli in. |
 
@@ -69,22 +75,22 @@ Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your cont
 | Output | Meaning |
 | --- | --- |
 | `exit-code` | kv-cli's exit code. |
-| `verdict` | `compliant`, `findings`, `tool-error` or `contract-drift`. |
+| `verdict` | `compliant`, `findings`, `tool-error`, `contract-drift` or `baseline-drift`. |
 | `report` | Path to the JSON report. The file is empty when kv-cli exited before writing one. |
 
 ## What the Action does
 
 1. **Installs kv-cli.** It downloads the release asset for the runner's OS and architecture and the release's `SHA256SUMS`, and checks the asset against it before extracting. A mismatch, or no entry for the asset, fails the step. It never runs `cargo install`, which would add minutes to every run.
-2. **Audits.** It runs `kv-cli audit --format json --expect-contract "<input>" [--strict] <paths>` with stdout written to a file, and records the exit code directly rather than through a pipe.
-3. **Annotates.** One annotation per finding: `::error` for error severity, `::warning` otherwise, on the finding's file and line, with the finding's `message` as emitted. kv-cli has already redacted `message`; the Action never prints a raw value and never parses anything out of the message. GitHub displays a limited number of annotations per step; the job summary and the JSON report have the full counts.
-4. **Writes a job summary.** The summary shows the verdict and the full scope block (`functions_total`, `functions_in_scope`, `functions_report_only`, `functions_exempt_framework`, `functions_exempt_user`, `functions_out_of_scope`). It shows no compliance percentage.
+2. **Audits.** It runs `kv-cli audit --format json --expect-contract "<input>" [--strict] [--baseline <file> --expect-baseline "<input>" --fail-on-new-suppressions] <paths>` with stdout written to a file, and records the exit code directly rather than through a pipe. On exit `3` it reads `run.drift_kind` from the report and prints which pin drifted: "Contract drift: .kovallent.yaml no longer matches the pinned fingerprint" or "Baseline drift: .kovallent-baseline.json no longer matches the pinned fingerprint".
+3. **Annotates.** One annotation per finding: `::error` for error severity, `::warning` otherwise, on the finding's file and line, with the finding's `message` as emitted. kv-cli has already redacted `message`; the Action never prints a raw value and never parses anything out of the message. With a baseline, only findings it doesn't record are annotated, as in kv-cli's text output. GitHub displays a limited number of annotations per step; the job summary and the JSON report have the full counts.
+4. **Writes a job summary.** The summary shows the verdict and the full scope block (`functions_total`, `functions_in_scope`, `functions_report_only`, `functions_exempt_framework`, `functions_exempt_user`, `functions_out_of_scope`), the suppressions, and, with a baseline, how many findings it records and whether its pin matched. It shows no compliance percentage.
 5. **Uploads the report**, if `upload-url` is set. This step is best-effort.
 6. **Exits with kv-cli's exit code**, unchanged.
 
 | Exit | Verdict | Escalates to |
 | --- | --- | --- |
-| `3` | Contract drift. Outranks findings: they were computed against the wrong rules. | Whoever owns the contract |
-| `2` | Tool error, including an unset `expect-contract` | Whoever operates the gate |
+| `3` | Drift (contract or baseline): the contract or the baseline is not the one this repository pins. Outranks findings: they were judged against the wrong rules or the wrong record of existing debt. When both drift, it reports contract drift. | Whoever owns the pins |
+| `2` | Tool error, including an unset `expect-contract`, or an unset `expect-baseline` with a baseline | Whoever operates the gate |
 | `1` | Findings | The pull-request author |
 | `0` | Compliant | — |
 
@@ -138,7 +144,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: kovallent/kv-cli@v0.16.1
+      - uses: kovallent/kv-cli@v0.17.0
         with:
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
 
@@ -146,7 +152,7 @@ jobs:
       # the step above already decided the job's result.
       - name: kv-cli SARIF
         if: always()
-        run: pipx run --spec kv-cli==0.16.1 kv-cli audit --format sarif > kv-cli.sarif || true
+        run: pipx run --spec kv-cli==0.17.0 kv-cli audit --format sarif > kv-cli.sarif || true
 
       - name: Upload to code scanning
         if: always()
@@ -164,7 +170,9 @@ What the log holds:
 - **`partialFingerprints`** holds the finding's fingerprint under `kovallent/v1`, equal to `fingerprint` in the JSON report: stable across commits, since it excludes the line number. GitHub does not use it: it tracks alerts with its own `primaryLocationLineHash`, which `upload-sarif` computes from the source. Other SARIF consumers can.
 - **The rules** are described with the same text as `kv-cli explain`.
 - **Files that were not fully analysed** (a syntax error, an unreadable file) are tool notifications, so a partial parse is never silent.
-- **No result for a suppressed finding.** A finding silenced with a `kovallent:allow-*` marker disappears from code scanning as "Fixed": GitHub code scanning does not act on SARIF suppressions, so kv-cli leaves them out of the log. See `run.suppressions[]` in the JSON output for what was silenced. That field arrives with [ADR 0007](adr/0007-suppressions-and-baselines.md) and is not in the JSON output yet.
+- **No result for a suppressed finding.** A finding silenced with a `kovallent:allow-*` marker disappears from code scanning as "Fixed": GitHub code scanning does not act on SARIF suppressions, so kv-cli leaves them out of the log. `run.suppressions[]` in the JSON report, and the `· suppressed:` line in text output, list what was silenced ([ADR 0007](adr/0007-suppressions-and-baselines.md)).
+- **`baselineState`**, with `--baseline`: `unchanged` for a finding the baseline records and `new` for one it doesn't. Without a baseline the property is absent.
+- **A drift notification** when a pin fails: a run-level `toolExecutionNotifications` entry naming the file, with the expected and actual fingerprints, and `properties.drift_kind` set to `contract` or `baseline`, as in the JSON report.
 - **The scope block and the contract fingerprint** are run properties. Code scanning does not show them, but they travel with the results.
 
 Locations use the same paths as findings: relative to the folder holding `.kovallent.yaml`. Code scanning reads them relative to the repository root, so alerts line up when the contract is at the root, as it usually is.
@@ -177,15 +185,18 @@ Release assets exist for Linux x64 and arm64 (glibc), macOS x64 and arm64, and W
 
 ## GitLab CI/CD
 
-`templates/kv-cli.yml` is a GitLab CI/CD component with the Action's behaviour. Its job, `kv-cli-audit`, installs a released kv-cli binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kv-cli audit --format sarif`, and exits with kv-cli's exit code. **The gate is that exit code**: the job fails on findings (`1`), a tool error (`2`) or contract drift (`3`). The component has no upload.
+`templates/kv-cli.yml` is a GitLab CI/CD component with the Action's behaviour. Its job, `kv-cli-audit`, installs a released kv-cli binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kv-cli audit --format sarif`, and exits with kv-cli's exit code. **The gate is that exit code**: the job fails on findings (`1`), a tool error (`2`) or drift of the contract or the baseline (`3`). On exit `3` the job log says which pin drifted, read from the SARIF log's drift notification. The component has no upload.
 
 ```yaml
 # .gitlab-ci.yml
 include:
-  - component: gitlab.com/kovallent/kv-cli/kv-cli@0.16.1
+  - component: gitlab.com/kovallent/kv-cli/kv-cli@0.17.0
     inputs:
       # A group CI/CD variable: merge-request authors cannot edit it.
       expect-contract: $KOVALLENT_CONTRACT_SHA
+      # Optional: gate only on new findings. See docs/baselines.md.
+      # baseline: .kovallent-baseline.json
+      # expect-baseline: $KOVALLENT_BASELINE_SHA
 ```
 
 | Input | Default | Meaning |
@@ -194,6 +205,8 @@ include:
 | `paths` | `.` | Files or directories to audit, separated by spaces or newlines. |
 | `strict` | `true` | Treat warnings as gating (`--strict`). A boolean, so GitLab rejects a typo before the pipeline starts. |
 | `expect-contract` | *required, no default* | The fingerprint the contract must have. An unset variable expands to an empty value, which makes kv-cli exit `2`. |
+| `baseline` | *none* | A baseline file, such as `.kovallent-baseline.json`. Only findings and suppressions it doesn't record gate, and a new suppression marker always gates. |
+| `expect-baseline` | *none* | The fingerprint the baseline must have, required when `baseline` is set: an unset variable then makes kv-cli exit `2`. Store it like `KOVALLENT_CONTRACT_SHA`, as a CI/CD variable merge-request authors can't edit. |
 
 **Keep the expected fingerprint where merge-request authors can't change it**, for the same reason as the GitHub organization variable:
 
@@ -216,7 +229,7 @@ To change the job, define a job of the same name: GitLab merges it with the comp
 version: 2.1
 
 orbs:
-  kv-cli: kovallent/kv-cli@0.16.1
+  kv-cli: kovallent/kv-cli@0.17.0
 
 workflows:
   kovallent:
@@ -228,7 +241,15 @@ workflows:
           expect-contract: KOVALLENT_CONTRACT_SHA
 ```
 
-The inputs are the component's, as orb parameters, except that **`expect-contract` is the name of the environment variable** that holds the fingerprint. A CircleCI parameter can't read an environment variable's value. An unset or empty variable makes kv-cli exit `2`.
+The inputs are the component's, as orb parameters, except that **`expect-contract` and `expect-baseline` are the names of the environment variables** that hold the fingerprints. A CircleCI parameter can't read an environment variable's value. An unset or empty `expect-contract` variable makes kv-cli exit `2`, and so does an unset or empty `expect-baseline` variable when `baseline` is set:
+
+```yaml
+      - kv-cli/audit:
+          name: Kovallent gate
+          expect-contract: KOVALLENT_CONTRACT_SHA
+          baseline: .kovallent-baseline.json
+          expect-baseline: KOVALLENT_BASELINE_SHA
+```
 
 **Keep the expected fingerprint where pull-request authors can't change it.** Set `KOVALLENT_CONTRACT_SHA` in **Project Settings > Environment Variables**. In CircleCI's roles for `circleci`-type organizations, managing project settings needs the Admin role, which Contributors don't have. Don't put it in a context: Contributors can edit context variables. By default, CircleCI doesn't pass project environment variables to builds of pull requests from forks, so those builds exit `2`: the gate fails rather than passes. Whoever can edit `.circleci/config.yml` can drop the gate, as with a GitHub workflow, so protect it with code-owner review in your VCS.
 

@@ -13,7 +13,7 @@ No service is required. The expected hash has to live somewhere the developer op
   run: kv-cli audit --strict --format json --expect-contract ${{ vars.KOVALLENT_CONTRACT_SHA }}
 ```
 
-On mismatch the run exits `3`, distinct from findings (`1`) and tool errors (`2`).
+On mismatch the run exits `3`, distinct from findings (`1`) and tool errors (`2`). Exit `3` is drift: a baseline pinned with `--expect-baseline` fails with it too, and `run.drift_kind` says which pin failed (see [Baselines](baselines.md)).
 
 Committing the expected hash to the repository instead is weaker — whoever weakens the contract can update the lock in the same commit.
 

@@ -151,7 +151,7 @@ fn flagged_literals(root: &Path) -> Vec<String> {
         root.join("deploy.py"),
         root.join("configs"),
     ];
-    let run = crate::run_audit(&paths, None, false, None).expect("the samples audit");
+    let run = crate::run_audit(&paths, &crate::AuditOptions::default()).expect("the samples audit");
     let mut out: Vec<String> = run
         .findings
         .iter()
@@ -420,6 +420,89 @@ fn a_plan_that_touches_the_contract_is_refused() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// ADR 0007, decision 7: no tool writes, prunes or edits the baseline, so a
+/// plan that would touch `.kovallent-baseline.json` is refused like one
+/// that would touch the contract, wherever the file is.
+#[test]
+fn a_plan_that_touches_the_baseline_is_refused() {
+    let root = fixture("planned-baseline");
+    let ws = Workspace::rooted_at(root.clone());
+    for file in [
+        root.join(".kovallent-baseline.json"),
+        root.join("configs").join(".kovallent-baseline.json"),
+    ] {
+        let e = tools::check_planned(&ws, &file).unwrap_err();
+        assert!(
+            e.contains("no tool writes, prunes or edits the baseline")
+                && e.contains("nothing was written"),
+            "{e}"
+        );
+    }
+    assert!(tools::check_planned(&ws, &root.join("deploy.py")).is_ok());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// ADR 0007, decision 7: the `audit` tool applies the baseline beside the
+/// contract, read-only. Its findings are marked `baselined`, it reports no
+/// baseline verdict (there is no pin), and the file is never written.
+#[test]
+fn audit_applies_the_baseline_beside_the_contract_read_only() {
+    let root = fixture("mcp-baseline");
+    let deploy = root.join("deploy.py");
+    let run = crate::run_audit(
+        std::slice::from_ref(&deploy),
+        &crate::AuditOptions::default(),
+    )
+    .unwrap();
+    assert!(!run.findings.is_empty());
+    let report = run.report(
+        crate::Show::default(),
+        &crate::payload::IdentityFlags {
+            repo: None,
+            commit: None,
+            branch: None,
+        },
+    );
+    let payload = serde_json::to_value(crate::build_payload(&run.findings, &report)).unwrap();
+    let baseline = crate::baseline::Baseline::from_run(
+        payload["run"]["contract_sha256"].as_str().unwrap(),
+        &run.findings,
+        &[],
+    );
+    let file = root.join(".kovallent-baseline.json");
+    std::fs::write(&file, baseline.to_file_string()).unwrap();
+    let before = std::fs::read(&file).unwrap();
+
+    let mut s = Session::modern(&root);
+    let r = s.call("audit", json!({ "paths": [path(&deploy)] }));
+    assert_eq!(r["isError"], false);
+    assert_eq!(r["structuredContent"]["exit_code"], 0, "{r:#}");
+    let run = &r["structuredContent"]["payload"]["run"];
+    assert!(run["baseline_path"]
+        .as_str()
+        .unwrap()
+        .ends_with(".kovallent-baseline.json"));
+    assert_eq!(run["baseline_sha256"], baseline.fingerprint());
+    assert_eq!(run["baseline_expected"], Value::Null);
+    assert_eq!(run["baseline_drift"], false);
+    assert_eq!(run["drift_kind"], Value::Null);
+    let findings = r["structuredContent"]["payload"]["findings"]
+        .as_array()
+        .unwrap();
+    assert!(!findings.is_empty());
+    assert!(findings.iter().all(|f| f["baselined"] == true), "{r:#}");
+
+    // A fix_preview and fix_apply round leaves the baseline as it was.
+    let id = preview_of(&mut s, &deploy);
+    assert_eq!(
+        s.call("fix_apply", json!({ "preview_id": id }))["isError"],
+        false
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert!(!root.join(".kovallent-baseline.json.kvbak").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn apply_writes_exactly_the_preview_with_backups_like_fix() {
     let root = fixture("exact");
@@ -500,13 +583,13 @@ fn the_payload_is_the_clis_unchanged() {
     let mut s = Session::modern(&root);
     let r = s.call("audit", json!({ "paths": [path(&root.join("deploy.py"))] }));
     let mut tool = r["structuredContent"]["payload"].clone();
-    let run = crate::run_audit(&[root.join("deploy.py")], None, false, None).unwrap();
+    let run = crate::run_audit(&[root.join("deploy.py")], &crate::AuditOptions::default()).unwrap();
     let identity = crate::payload::IdentityFlags {
         repo: None,
         commit: None,
         branch: None,
     };
-    let report = run.report(false, &identity);
+    let report = run.report(crate::Show::default(), &identity);
     let mut cli = serde_json::to_value(crate::build_payload(&run.findings, &report)).unwrap();
     tool["run"]["timestamp"] = json!("");
     cli["run"]["timestamp"] = json!("");
@@ -591,6 +674,16 @@ fn the_tool_list_and_its_annotations() {
     assert!(!tools
         .iter()
         .any(|t| t["inputSchema"].to_string().contains("expect")));
+    // ADR 0007, decision 7: no tool writes a baseline, and none takes one
+    // as an argument. The audit tool applies the file beside the contract.
+    assert!(
+        !tools.iter().any(|t| {
+            t["name"].as_str().unwrap().contains("baseline")
+                || t["inputSchema"].to_string().contains("baseline")
+        }),
+        "a tool names the baseline"
+    );
+    assert!(audit.contains("read-only") && audit.contains("not a pass"));
 }
 
 // --- the protocol ---------------------------------------------------------

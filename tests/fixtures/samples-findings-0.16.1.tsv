@@ -1,0 +1,61 @@
+# Every finding kv-cli 0.16.1 reports on `kv-cli audit --strict samples/`, as built from
+# main at 879e323, before suppressions and baselines (ADR 0007). tests/cli.rs checks that
+# every row is still reported exactly: same line, severity and fingerprint. Never
+# regenerate this file to make a test pass: a changed row is a moved finding.
+# path	line	code	severity	symbol	subject	fingerprint
+bundle/resources/jobs.yml	15	KV003	warning	resources.jobs.nightly.tasks[0].spark_python_task.parameters[1]	object_store_uri	ac5e2fc9956ac9a2
+bundle/resources/jobs.yml	9	KV003	warning	resources.jobs.nightly.tasks[0].existing_cluster_id	key_pattern	d57b2eb3882cd1ee
+configs/.env.production	2	KV002	error	DB_PASSWORD	key_pattern	b11181f417230df9
+configs/.env.production	3	KV002	error		url_basic_auth	534d8784507aa78a
+configs/airflow.cfg	4	KV002	error	fernet_key	key_pattern	7987def6ee82855b
+configs/airflow.cfg	5	KV002	error		url_basic_auth	4ac31c583c41eeb2
+configs/secrets.toml	4	KV002	error	password	key_pattern	ff5672ab1c3d049a
+configs/settings.json	4	KV002	error	dbPassword	key_pattern	12372c01696715f6
+credentials.py	13	KV002	error	db_password	key_pattern	d50340faf6334ce0
+credentials.py	14	KV002	error	API_TOKEN	key_pattern	f323273702b9007f
+credentials.py	15	KV002	error	DB_PASSWORD	key_pattern	ae47bd81d6f477f1
+credentials.py	16	KV002	error	privateKey	key_pattern	7661b7f9cf4a936f
+credentials.py	17	KV002	error		github_token	c9da8dba13a6320a
+credentials.py	22	KV002	error	password	key_pattern	d441cf1fdca5fda3
+dbt_sql/models/ingest/landing_events.sql	3	KV003	warning	landing_events	s3://acme-prod-lake/events/	3f4c7c905ff94312
+dbt_sql/models/ingest/load_orders.sql	3	KV003	warning	load_orders	s3://acme-prod-landing/orders/	82dadcf4adaa3789
+dbt_sql/models/ops/session.sql	1	KV003	warning	session	analytics_prod_wh	c3458b2ba0b76bff
+dbt_sql/models/ops/session.sql	2	KV003	warning	session	analytics_prod	c9e031207246d44c
+dbt_sql/models/orders.sql	7	KV003	warning	orders	analytics_prod.raw.orders	56880426f82709ad
+dbt_sql/models/orders.sql	8	KV003	warning	orders	analytics_prod.raw.customers	d6ad2aab9256dec4
+deploy.py	11	KV002	error	DB_PASSWORD	key_pattern	4f6e4a6c5511b0b5
+deploy.py	12	KV002	error	AWS_ACCESS_KEY	key_pattern	052fb99afc922f58
+deploy.py	16	KV002	error	api_token	key_pattern	519c4499835f8b9b
+deploy.py	20	KV001	error	deploy_service	target_environment	3a997e1365e457ab
+deploy.py	20	KV001	warning	deploy_service	dry_run	9a9d5df417b2af64
+deploy.py	26	KV001	error	orchestrate	target_environment	8a9e3c04f803af29
+deploy.py	26	KV001	warning	orchestrate	dry_run	f6526db2b4c41fb6
+deploy.py	34	KV001	error	run_migration	target_environment	bbb6579ab0734441
+deploy.py	34	KV001	warning	run_migration	dry_run	5e64a948b272844b
+deploy.py	75	KV001	error	orchestrate_batch	target_environment	b06e4760d58252bd
+deploy.py	75	KV001	warning	orchestrate_batch	dry_run	0fa107c730e0819b
+deploy.py	80	KV002	error	DB_SECRET	key_pattern	0a771e4b85d2e477
+deploy.py	83	KV001	error	run_upload	target_environment	53d55bdb57d78793
+deploy.py	83	KV001	warning	run_upload	dry_run	754d66ebf5bae0fc
+deploy.py	85	KV002	error	upload_token	key_pattern	7ce4d64092e4056c
+deploy.py	86	KV002	error	api_key	key_pattern	0d588c36b2d2f498
+deploy.py	90	KV001	error	run_with_default	target_environment	4144eea2495aaf88
+deploy.py	90	KV001	warning	run_with_default	dry_run	66264153fafa53a2
+deploy.py	90	KV002	error	password	key_pattern	1d433bbd57cfa4af
+frameworks/airflow_dag.py	20	KV001	error	extract_orders	target_environment	bb477c8a9f72bf9d
+frameworks/airflow_dag.py	20	KV001	warning	extract_orders	dry_run	2338f293c8dad828
+frameworks/airflow_dag.py	25	KV001	warning	load_to_warehouse	dry_run	2b9af4f3a985e6b4
+frameworks/airflow_dag.py	29	KV003	warning		object_store_uri	4569666e17f7a6aa
+frameworks/airflow_dag.py	8	KV003	warning	SNOWFLAKE_CONN_ID	key_pattern	c43b33e8cd99c274
+frameworks/databricks_dlt.py	13	KV003	warning	workspace_url	key_pattern	351ba284833096e9
+frameworks/databricks_dlt.py	14	KV003	warning	cluster_id	key_pattern	8e8d4fcbf38560b3
+frameworks/databricks_dlt.py	15	KV002	error	databricks_token	key_pattern	89c4dd808cf9d638
+frameworks/flink_job.py	13	KV003	warning	bootstrap.servers	key_pattern	f8ece9a9a9f8bc49
+frameworks/polars_etl.py	7	KV003	warning		object_store_uri	0dfddf30d61faa25
+frameworks/profiles.yml	9	KV002	error	password	key_pattern	523b5b59b8a088c1
+frameworks/snowpark_proc.py	16	KV003	warning	account	key_pattern	a19c975a78b3292f
+frameworks/snowpark_proc.py	18	KV002	error	password	key_pattern	1006a0c31c19b7b7
+frameworks/snowpark_proc.py	19	KV003	warning	role	key_pattern	44cdb867d4c9b304
+frameworks/snowpark_proc.py	20	KV003	warning	warehouse	key_pattern	8e60ee79c5ccf214
+notebooks/exploration.ipynb	20	KV002	error		github_token	36547d17fd3e4d7a
+notebooks/exploration.ipynb	27	KV002	error	DB_PASSWORD	key_pattern	9e26e859bc660273

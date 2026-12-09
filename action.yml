@@ -33,6 +33,23 @@ inputs:
     description: Treat warnings as gating (`--strict`). `true` or `false`.
     required: false
     default: 'true'
+  baseline:
+    description: >
+      Baseline file to judge findings against, such as
+      `.kovallent-baseline.json`, relative to working-directory (see
+      docs/baselines.md). Optional. When set, only findings and suppressions
+      the baseline doesn't record gate, `expect-baseline` is required, and a
+      new suppression marker always gates (`--fail-on-new-suppressions`).
+    required: false
+    default: ''
+  expect-baseline:
+    description: >
+      Fingerprint the baseline must have, normally a repository variable such
+      as `vars.KOVALLENT_BASELINE_SHA`. Required when `baseline` is set, and
+      passed through even when empty: with `baseline` set, an empty value
+      makes kv-cli exit 2, as for `expect-contract`.
+    required: false
+    default: ''
   upload-url:
     description: >
       HTTPS endpoint to POST the JSON report to, authenticated with a GitHub
@@ -47,10 +64,10 @@ inputs:
 
 outputs:
   exit-code:
-    description: "kv-cli's exit code: 0 compliant, 1 findings, 2 tool error, 3 contract drift."
+    description: "kv-cli's exit code: 0 compliant, 1 findings, 2 tool error, 3 drift (contract or baseline)."
     value: ${{ steps.audit.outputs.exit-code }}
   verdict:
-    description: 'compliant, findings, tool-error or contract-drift.'
+    description: 'compliant, findings, tool-error, contract-drift or baseline-drift.'
     value: ${{ steps.audit.outputs.verdict }}
   report:
     description: Path to the JSON report. Empty file when kv-cli exited before writing one.
@@ -77,6 +94,8 @@ runs:
         INPUT_EXPECT_CONTRACT: ${{ inputs.expect-contract }}
         INPUT_STRICT: ${{ inputs.strict }}
         INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_EXPECT_BASELINE: ${{ inputs.expect-baseline }}
       run: bash "$GITHUB_ACTION_PATH/action/audit.sh"
 
     - name: Annotate findings

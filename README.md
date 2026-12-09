@@ -54,6 +54,7 @@ samples/deploy.py
     …
 
   · files: 1 failing, 0 warning-only, 0 clean, 0 skipped
+  · suppressed: 1 (KV002 1)
 FAIL 13 errors, 6 warnings (19 gating under --strict)
 
 $ kv-cli fix samples/deploy.py
@@ -174,7 +175,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kovallent/kv-cli@v0.16.1
+      - uses: kovallent/kv-cli@v0.17.0
         with:
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
 ```
@@ -200,7 +201,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install kv-cli
         env:
-          KV_VERSION: v0.16.1
+          KV_VERSION: v0.17.0
           TARGET: x86_64-unknown-linux-gnu
         run: |
           cd "$RUNNER_TEMP"
@@ -222,7 +223,7 @@ Exit codes are a stable interface, and each one is a problem for a different own
 | **0** | Compliant | — |
 | **1** | Findings | The pull-request author |
 | **2** | Tool error, including "no files to audit" | Whoever operates the gate |
-| **3** | Contract drift (`--expect-contract`) | Whoever owns the contract |
+| **3** | Drift (contract or baseline): `--expect-contract` or `--expect-baseline` doesn't match | Whoever owns the pins |
 
 After a successful run in a terminal or CI log, `kv-cli` prints one dimmed line to stderr asking for a GitHub star. It never appears in stdout, alongside `--format json` or `--format sarif`, after a failing run, or after `kv-cli init`, which ends with a pointer to the editor extension instead, and it makes no network call.
 
@@ -247,7 +248,19 @@ CONTRACT DRIFT the local contract is not the one this repository pins
   this is not a code failure - it escalates to whoever owns the contract
 ```
 
-With the Action, that is the `expect-contract` input; in the workflow without it, `kv-cli audit --strict --expect-contract ${{ vars.KOVALLENT_CONTRACT_SHA }}`. Either way the value comes from `kv-cli contract show` and is stored as an organization variable. [Contract pinning](docs/contract-pinning.md) covers why the pin must live outside the repository and how to close the remaining gaps. For machine-readable output, `--format json` emits a [documented payload](docs/json-payload.md), with `run.contract_drift` set on a mismatch.
+With the Action, that is the `expect-contract` input; in the workflow without it, `kv-cli audit --strict --expect-contract ${{ vars.KOVALLENT_CONTRACT_SHA }}`. Either way the value comes from `kv-cli contract show` and is stored as an organization variable. [Contract pinning](docs/contract-pinning.md) covers why the pin must live outside the repository and how to close the remaining gaps. For machine-readable output, `--format json` emits a [documented payload](docs/json-payload.md), with `run.contract_drift` set and `run.drift_kind` set to `"contract"` on a mismatch.
+
+### Adopt it on a repository with existing findings
+
+A gate that fails every pull request on findings nobody introduced gets switched off. Record what is there today in a baseline, and gate only on what is new:
+
+```bash
+kv-cli baseline write                 # writes .kovallent-baseline.json and prints its fingerprint
+git add .kovallent-baseline.json && git commit -m "kv-cli baseline"
+kv-cli audit --strict --baseline .kovallent-baseline.json --expect-baseline <fingerprint>
+```
+
+A baselined finding is still a finding: it stays in the report and still counts against the compliance rate. Pin the baseline's fingerprint as you pin the contract's, so a pull request can't add its own findings to it; a mismatch is `BASELINE DRIFT`, exit `3`. The Action, the GitLab component and the orb take `baseline` and `expect-baseline` inputs. [Baselines](docs/baselines.md) covers pinning, pruning what has been fixed, and why the baseline doesn't change the rate.
 
 ---
 
@@ -268,7 +281,7 @@ An agent can audit, read the rules and the contract, and preview a fix, then app
 ```yaml
 repos:
   - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.16.1
+    rev: v0.17.0
     hooks:
       - id: kv-cli            # audits staged Python, notebooks and config files
       - id: kv-cli-contract   # validates .kovallent.yaml when it changes
@@ -302,7 +315,8 @@ A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It 
 | Command | Purpose |
 | --- | --- |
 | `kv-cli init` | Write a commented `.kovallent.yaml` and report what it enables. `--force` overwrites. |
-| `kv-cli audit [PATHS]` | Scan for violations. `--strict`, `--format json` or `sarif`, `--config`, `--expect-contract`. |
+| `kv-cli audit [PATHS]` | Scan for violations. `--strict`, `--format json` or `sarif`, `--config`, `--expect-contract`, `--baseline`, `--expect-baseline`, `--changed-since`, `--show-suppressed`. |
+| `kv-cli baseline write [DIR]` | Record the current findings and suppressions in `.kovallent-baseline.json`. `--prune` only removes what has been fixed. See [Baselines](docs/baselines.md). |
 | `kv-cli fix [PATHS]` | Apply the standard fixes, backing up each file to `.kvbak`. `--dry-run`, `--no-backup`. |
 | `kv-cli explain [CODE]` | Print a rule's reference: what it catches, how to fix it, how to suppress it. |
 | `kv-cli contract check` | Validate the contract without scanning code, listing every problem with its line. |
@@ -314,7 +328,7 @@ A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It 
 
 Every command takes `--help`, with examples.
 
-To suppress one finding, add a trailing `# kovallent:allow-secret` (`KV002`) or `# kovallent:allow-infra` (`KV003`). To exempt a function from `KV001` and `KV004`, add its name to `applies_to.exempt_name_patterns`.
+To suppress one finding, add a trailing `# kovallent:allow-secret` (`KV002`) or `# kovallent:allow-infra` (`KV003`). Every marker the run honours is counted on a `· suppressed:` line and listed in the JSON report's `run.suppressions[]`; `--show-suppressed` lists them in text too. With a baseline, `--fail-on-new-suppressions` gates on a marker the baseline doesn't record. To exempt a function from `KV001` and `KV004`, add its name to `applies_to.exempt_name_patterns`.
 
 ---
 
@@ -375,7 +389,7 @@ repos:
       # Run the formatter.
       - id: ruff-format
   - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.16.1
+    rev: v0.17.0
     hooks:
       - id: kv-cli            # audits staged Python, notebooks and config files
       - id: kv-cli-contract   # validates .kovallent.yaml when it changes
@@ -418,6 +432,7 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 - [Standards](docs/standards/): copy-pasteable contract presets for Airflow, dbt and Databricks, with example CI and pre-commit configs.
 - [CI](docs/ci.md): the GitHub Action's inputs, required status checks, protecting the workflow, uploading with OIDC, code scanning with SARIF, and the GitLab CI/CD component and CircleCI orb.
 - [Contract pinning](docs/contract-pinning.md): stopping a pull request from weakening the contract.
+- [Baselines](docs/baselines.md): adopting kv-cli on a repository with existing findings, pinning the baseline, and why baselined findings still count.
 - [JSON payload](docs/json-payload.md): the `--format json` schema.
 - [AI agents (MCP)](docs/mcp.md): `kv-cli mcp`, its tools, client setup, and what an agent can't do.
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
@@ -427,7 +442,7 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 ### Other ways to install
 
 ```bash
-cargo install --git https://github.com/kovallent/kv-cli --tag v0.16.1
+cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.0
 ```
 
 Building from source (`cargo install`, `make release`) needs a C compiler for the tree-sitter grammar: Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu. The first compile takes a few minutes.

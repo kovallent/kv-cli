@@ -178,6 +178,7 @@ fn finding(
         detail: Some(detail),
         framework: None,
         report_only: None,
+        baselined: None,
         kind: FindingKind::HardcodedInfrastructure {
             detector: hit.detector.to_string(),
             key: hit.key,

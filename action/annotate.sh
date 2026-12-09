@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Emit one workflow annotation per finding: ::error for error severity,
-# ::warning otherwise. Only a finding's path, line, code, severity and
+# ::warning otherwise. With a baseline, only findings it doesn't record are
+# annotated, as kv-cli's text output lists only those: existing debt is
+# counted in the job summary, not pinned to the pull request. Only a finding's path, line, code, severity and
 # message are used. `message` is already redacted by kv-cli and is printed as
 # emitted: no raw value is ever printed, and nothing is parsed out of it.
 #
@@ -57,11 +59,14 @@ jq -r --arg prefix "$prefix" '
   def data: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
   def prop: data | gsub(":"; "%3A") | gsub(","; "%2C");
   .findings[]
+  | select(.baselined != true)
   | (if .severity == "error" then "error" else "warning" end) as $level
   | "::\($level) file=\(($prefix + .path) | prop)"
     + (if (.line | type) == "number" and .line > 0 then ",line=\(.line)" else "" end)
     + ",title=\(("kv-cli " + .code) | prop)::\(.message | data)"
 ' "$REPORT" | tr -d '\r'
 
-count="$(jq '.findings | length' "$REPORT")"
+count="$(jq '[.findings[] | select(.baselined != true)] | length' "$REPORT")"
+baselined="$(jq '[.findings[] | select(.baselined == true)] | length' "$REPORT")"
+[ "$baselined" -gt 0 ] && echo "Not annotated: $baselined baselined finding(s), which the baseline records as existing debt."
 echo "Annotated $count finding(s). GitHub shows a limited number of annotations per step; the job summary and the JSON report have the full counts."

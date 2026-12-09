@@ -356,7 +356,10 @@ fn help_lists_the_editor_extension() {
         );
         // After the exit codes, before the AI agents block.
         let at = help.find("In your editor").unwrap();
-        assert!(help.find("3  contract drift").unwrap() < at, "{help}");
+        assert!(
+            help.find("3  drift (contract or baseline").unwrap() < at,
+            "{help}"
+        );
         assert!(at < help.find("Use with AI agents").unwrap(), "{help}");
     }
 }
@@ -2040,11 +2043,14 @@ fn samples_text(args: &[&str]) -> (Option<i32>, String) {
     text_audit(repo, &all)
 }
 
-/// Golden: the summary line on `samples/`, directly above the verdict, the
-/// same with and without `--strict`.
+/// Golden: the summary lines on `samples/`, directly above the verdict, the
+/// same with and without `--strict`. `samples/deploy.py` has one
+/// `# kovallent:allow-secret` marker, so the suppressed line is always there
+/// (ADR 0007, decision 1).
 #[test]
 fn the_summary_line_on_samples_is_golden() {
     const SUMMARY: &str = "  · files: 11 failing, 7 warning-only, 8 clean, 0 skipped";
+    const SUPPRESSED: &str = "  · suppressed: 1 (KV002 1)";
     for (args, verdict) in [
         (&[][..], "FAIL 31 errors, 25 warnings"),
         (
@@ -2061,7 +2067,8 @@ fn the_summary_line_on_samples_is_golden() {
             .unwrap_or_else(|| panic!("no summary line: {stdout}"));
         assert_eq!(lines[at], SUMMARY, "{args:?}");
         assert_eq!(lines[at - 1], "", "a blank line after the last file block");
-        assert_eq!(lines[at + 1], verdict, "{args:?}");
+        assert_eq!(lines[at + 1], SUPPRESSED, "{args:?}");
+        assert_eq!(lines[at + 2], verdict, "{args:?}");
         assert_eq!(stdout.matches("  · files:").count(), 1);
     }
 }
@@ -2091,6 +2098,7 @@ fn show_clean_on_samples_is_golden() {
         \x20       clean  nothing enforced: 1 framework-exempt\n\
         \n\
         \x20 · files: 11 failing, 7 warning-only, 8 clean, 0 skipped\n\
+        \x20 · suppressed: 1 (KV002 1)\n\
         FAIL 31 errors, 25 warnings\n\
         run `kv-cli fix` to apply the standard fixes\n\
         run `kv-cli explain KV001` for what a rule checks and how to fix it\n";
@@ -2429,7 +2437,14 @@ fn ci_wrappers_run_the_same_script() {
 fn ci_wrappers_take_the_actions_inputs_and_pin_this_release() {
     let version = env!("CARGO_PKG_VERSION");
     let tag = format!("v{version}");
-    let names = ["version", "paths", "strict", "expect-contract"];
+    let names = [
+        "version",
+        "paths",
+        "strict",
+        "expect-contract",
+        "baseline",
+        "expect-baseline",
+    ];
 
     let action: serde_yaml::Value = serde_yaml::from_str(&repo_file("action.yml")).unwrap();
     let inputs = &action["inputs"];
@@ -2441,6 +2456,16 @@ fn ci_wrappers_take_the_actions_inputs_and_pin_this_release() {
     }
     assert_eq!(inputs["paths"]["default"].as_str(), Some("."));
     assert_eq!(inputs["strict"]["default"].as_str(), Some("true"));
+    // ADR 0007: the baseline is optional, and no wrapper has an input that
+    // turns off --fail-on-new-suppressions.
+    for name in ["baseline", "expect-baseline"] {
+        assert_eq!(
+            inputs[name]["default"].as_str(),
+            Some(""),
+            "action.yml {name}"
+        );
+    }
+    assert!(inputs.get("fail-on-new-suppressions").is_none());
 
     let keys = |m: &serde_yaml::Value| -> Vec<String> {
         m.as_mapping()
@@ -2479,6 +2504,13 @@ fn ci_wrappers_take_the_actions_inputs_and_pin_this_release() {
             params["expect-contract"].get("default").is_none(),
             "{what}: expect-contract must be required, as in action.yml"
         );
+        for name in ["baseline", "expect-baseline"] {
+            assert_eq!(
+                params[name]["default"].as_str(),
+                Some(""),
+                "{what}: {name} is optional, as in action.yml"
+            );
+        }
     }
 
     // The orb example and docs/ci.md pin this release, and nothing else.
@@ -2660,6 +2692,98 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
         ("KV_PATHS", "samples/compliant.py"),
     ]);
     assert_eq!(code, Some(3), "a wrong expect-contract is contract drift");
+
+    // A baseline (ADR 0007). The wrapper passes --fail-on-new-suppressions
+    // whenever `baseline` is set, and requires `expect-baseline` with it. On
+    // exit 3 it names the pin that drifted, read from the SARIF log.
+    let project = baseline_project("ci-wrapper-baseline", MARKED_TASK);
+    let p = project.to_str().unwrap();
+    let empty = project.join("empty-baseline.json");
+    std::fs::write(
+        &empty,
+        "{\"version\":1,\"contract_sha256\":\"a6edcff00199c1cf\",\"findings\":[],\"suppressions\":[]}\n",
+    )
+    .unwrap();
+    let e = empty.to_str().unwrap();
+    let out = Command::new(bin())
+        .args(["audit", "--format", "json", "--baseline", e, p])
+        .output()
+        .unwrap();
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let empty_sha = payload["run"]["baseline_sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (code, ..) = run(&[contract[0], ("KV_PATHS", p)]);
+    assert_eq!(code, Some(0), "without a baseline a marker doesn't gate");
+    let (code, stdout, stderr, _) = run(&[
+        contract[0],
+        ("KV_PATHS", p),
+        ("KV_BASELINE", e),
+        ("KV_EXPECT_BASELINE", &empty_sha),
+    ]);
+    assert_eq!(code, Some(1), "a new marker gates\n{stdout}\n{stderr}");
+    assert!(stdout.contains("--fail-on-new-suppressions"), "{stdout}");
+    for (case, vars) in [
+        ("no expect-baseline", vec![]),
+        ("an empty expect-baseline", vec![("KV_EXPECT_BASELINE", "")]),
+        (
+            "an unset expect-baseline variable",
+            vec![("KV_EXPECT_BASELINE_VAR", "KOVALLENT_BASELINE_SHA")],
+        ),
+    ] {
+        let mut all = vec![contract[0], ("KV_PATHS", p), ("KV_BASELINE", e)];
+        all.extend(vars);
+        let (code, stdout, stderr, _) = run(&all);
+        assert_eq!(code, Some(2), "{case}\n{stdout}\n{stderr}");
+    }
+    let (code, ..) = run(&[
+        contract[0],
+        ("KV_PATHS", p),
+        ("KV_EXPECT_BASELINE", &empty_sha),
+    ]);
+    assert_eq!(code, Some(2), "an expect-baseline with no baseline to pin");
+
+    let fingerprint = write_baseline(&project);
+    let b = project.join(BASELINE);
+    let b = b.to_str().unwrap();
+    let (code, stdout, stderr, _) = run(&[
+        contract[0],
+        ("KV_PATHS", p),
+        ("KV_BASELINE", b),
+        ("KV_EXPECT_BASELINE_VAR", "KOVALLENT_BASELINE_SHA"),
+        ("KOVALLENT_BASELINE_SHA", &fingerprint),
+    ]);
+    assert_eq!(code, Some(0), "the CircleCI form\n{stdout}\n{stderr}");
+    let (code, stdout, _, _) = run(&[
+        contract[0],
+        ("KV_PATHS", p),
+        ("KV_BASELINE", b),
+        ("KV_EXPECT_BASELINE", "0000000000000000"),
+    ]);
+    assert_eq!(code, Some(3));
+    assert!(
+        stdout.contains(&format!(
+            "Baseline drift: {b} no longer matches the pinned fingerprint."
+        )),
+        "{stdout}"
+    );
+    assert!(stdout.contains("(baseline-drift)"), "{stdout}");
+    let (code, stdout, _, _) = run(&[
+        ("KV_EXPECT_CONTRACT", "0000000000000000"),
+        ("KV_PATHS", p),
+        ("KV_BASELINE", b),
+        ("KV_EXPECT_BASELINE", &fingerprint),
+    ]);
+    assert_eq!(code, Some(3));
+    assert!(
+        stdout
+            .contains("Contract drift: .kovallent.yaml no longer matches the pinned fingerprint."),
+        "{stdout}"
+    );
+    assert!(stdout.contains("(contract-drift)"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&project);
 
     // SHA256SUMS that does not vouch for the download: exit 2, and kv-cli
     // never runs, so no log is written.
@@ -3257,4 +3381,832 @@ fn detector_set_2_findings_are_redacted_and_fixed_like_the_others() {
     let (code, text) = text_audit(&dir, &["audit", "jobs.py"]);
     assert_eq!(code, Some(0), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- ADR 0007: suppressions, baselines, the baseline pin, --changed-since --
+
+const PINNED_CONTRACT: &str = "a6edcff00199c1cf";
+const BASELINE: &str = ".kovallent-baseline.json";
+
+/// A compliant task whose one credential carries an `allow-secret` marker.
+const MARKED_TASK: &str = "from kovallent import task\n\n\n@task\ndef load_orders(target_environment: str = \"dev\", dry_run: bool = False):\n    api_token = \"abcd1234efgh\"  # kovallent:allow-secret\n    return api_token\n";
+
+/// A second task with a marker of its own.
+const SECOND_MARKED_TASK: &str = "\n\n@task\ndef load_refunds(target_environment: str = \"dev\", dry_run: bool = False):\n    refund_token = \"wxyz9876stuv\"  # kovallent:allow-secret\n    return refund_token\n";
+
+/// A compliant task with one KV002 error.
+const PASSWORD_TASK: &str = "from kovallent import task\n\n\n@task\ndef load_orders(target_environment: str = \"dev\", dry_run: bool = False):\n    db_password = \"orders-pw-1\"\n    return db_password\n";
+
+/// A project with the default contract written out and `jobs.py`.
+fn baseline_project(tag: &str, jobs: &str) -> PathBuf {
+    let dir = tempdir(tag);
+    write(&dir, ".kovallent.yaml", "version: 1\n");
+    write(&dir, "jobs.py", jobs);
+    dir
+}
+
+/// `kv-cli baseline write` in `dir`; returns the fingerprint it printed.
+fn write_baseline(dir: &Path) -> String {
+    let (code, stdout) = kv(dir, &["baseline", "write"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(stdout.contains(&format!("WROTE {BASELINE}\n")), "{stdout}");
+    stdout
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("fingerprint "))
+        .unwrap_or_else(|| panic!("no fingerprint printed\n{stdout}"))
+        .to_string()
+}
+
+/// The pinned form the CI wrappers run.
+fn pinned(fingerprint: &str) -> [&str; 6] {
+    [
+        "--expect-contract",
+        PINNED_CONTRACT,
+        "--baseline",
+        BASELINE,
+        "--expect-baseline",
+        fingerprint,
+    ]
+}
+
+fn sarif_audit(dir: &Path, extra: &[&str]) -> (Option<i32>, String) {
+    let mut args = vec!["audit", ".", "--format", "sarif"];
+    args.extend_from_slice(extra);
+    let (code, stdout, _) = audit_streams(dir, &args);
+    (code, stdout)
+}
+
+/// The control plane's compliance rate, as platform-app computes it from an
+/// uploaded payload (`src/compliance/summary.ts`): functions in scope less
+/// report-only ones, and of those, the share without a gating KV001 error.
+/// It reads no `baselined` field, by design (ADR 0007, decision 3).
+fn compliance_rate(payload: &serde_json::Value) -> f64 {
+    let scope = &payload["run"]["scope"];
+    let denominator = scope["functions_in_scope"].as_u64().unwrap()
+        - scope["functions_report_only"].as_u64().unwrap();
+    let failing: BTreeSet<(String, String, u64)> = payload["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["code"] == "KV001" && f["severity"] == "error" && f["report_only"] != true)
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap().to_string(),
+                f["symbol"].as_str().unwrap().to_string(),
+                f["line"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    (denominator - failing.len() as u64) as f64 / denominator as f64
+}
+
+/// Decision 1: a marker the run honours is reported in the payload and in
+/// text, and never gates on its own. The suppressed result is not in SARIF.
+#[test]
+fn a_new_marker_is_reported_in_text_and_json_but_not_in_sarif() {
+    let dir = baseline_project("suppressed", MARKED_TASK);
+
+    let (code, payload) = run_json(&dir, &[]);
+    assert_eq!(code, Some(0), "a suppression does not gate: {payload:#}");
+    assert_eq!(payload["findings"], serde_json::json!([]));
+    let suppressions = payload["run"]["suppressions"].as_array().unwrap();
+    assert_eq!(suppressions.len(), 1, "{payload:#}");
+    let s = &suppressions[0];
+    assert_eq!(s["path"], "jobs.py");
+    assert_eq!(s["line"], 6);
+    assert_eq!(s["code"], "KV002");
+    assert_eq!(s["symbol"], "api_token");
+    assert_eq!(s["subject"], "key_pattern");
+    assert_eq!(s["marker"], "kovallent:allow-secret");
+    assert!(s.get("baselined").is_none(), "no baseline, no field");
+    let fingerprint = s["fingerprint"].as_str().unwrap();
+    assert_eq!(fingerprint.len(), 16);
+
+    let (code, text) = text_audit(&dir, &["audit", "."]);
+    assert_eq!(code, Some(0));
+    assert!(text.contains("\n  · suppressed: 1 (KV002 1)\n"), "{text}");
+    assert!(text.contains("\nPASS 1 file is compliant\n"), "{text}");
+    assert!(
+        !text.contains("api_token"),
+        "listed only when asked\n{text}"
+    );
+    let (_, text) = text_audit(&dir, &["audit", ".", "--show-suppressed"]);
+    assert!(
+        text.contains(
+            "\njobs.py\n     6  suppressed  KV002  `api_token` is assigned a hardcoded literal  [kovallent:allow-secret]\n"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("abcd"), "no part of the value\n{text}");
+
+    let (code, sarif) = sarif_audit(&dir, &[]);
+    assert_eq!(code, Some(0));
+    let log: serde_json::Value = serde_json::from_str(&sarif).unwrap();
+    assert_eq!(log["runs"][0]["results"], serde_json::json!([]));
+    assert!(!sarif.contains(fingerprint) && !sarif.contains("api_token"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 4: `--fail-on-new-suppressions` gates a marker only when the
+/// baseline doesn't record it, and needs a baseline to compare against.
+#[test]
+fn fail_on_new_suppressions_gates_only_a_marker_not_in_the_baseline() {
+    let dir = baseline_project("new-suppression", MARKED_TASK);
+    write_baseline(&dir);
+    let gate = ["--baseline", BASELINE, "--fail-on-new-suppressions"];
+
+    let (code, payload) = run_json(&dir, &gate);
+    assert_eq!(code, Some(0), "the marker is in the baseline: {payload:#}");
+    assert_eq!(payload["run"]["fail_on_new_suppressions"], true);
+    assert_eq!(payload["run"]["suppressions"][0]["baselined"], true);
+
+    write(
+        &dir,
+        "jobs.py",
+        &format!("{MARKED_TASK}{SECOND_MARKED_TASK}"),
+    );
+    let (code, payload) = run_json(&dir, &gate);
+    assert_eq!(code, Some(1), "a new marker gates: {payload:#}");
+    assert_eq!(payload["findings"], serde_json::json!([]));
+    let marked: Vec<(&str, bool)> = payload["run"]["suppressions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["symbol"].as_str().unwrap(),
+                s["baselined"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(marked, [("api_token", true), ("refund_token", false)]);
+
+    let mut args = vec!["audit", "."];
+    args.extend_from_slice(&gate);
+    let (code, text) = text_audit(&dir, &args);
+    assert_eq!(code, Some(1));
+    assert!(
+        text.contains("\n  · suppressed: 2 (KV002 2), 1 new\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nFAIL 0 new errors, 0 new warnings, 1 new suppression\n"),
+        "{text}"
+    );
+    let (_, text) = text_audit(&dir, &[&args[..], &["--show-suppressed"]].concat());
+    assert!(
+        text.contains(
+            "`refund_token` is assigned a hardcoded literal  [kovallent:allow-secret]  (new)\n"
+        ),
+        "{text}"
+    );
+
+    // Without the flag the new marker is reported, not gated.
+    let (code, payload) = run_json(&dir, &["--baseline", BASELINE]);
+    assert_eq!(code, Some(0), "{payload:#}");
+    assert_eq!(payload["run"]["fail_on_new_suppressions"], false);
+
+    // The flag compares against a baseline, so it needs one.
+    let (code, _, stderr) = audit_streams(&dir, &["audit", ".", "--fail-on-new-suppressions"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("--baseline"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 3: entries are counted. A second identical KV002 in the same file
+/// shares the first one's fingerprint, and is still new.
+#[test]
+fn a_second_identical_kv002_in_the_same_file_is_new() {
+    let dir = baseline_project("second-kv002", PASSWORD_TASK);
+    write_baseline(&dir);
+    let baseline: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(BASELINE)).unwrap()).unwrap();
+    assert_eq!(baseline["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(baseline["findings"][0]["count"], 1);
+
+    let (code, payload) = run_json(&dir, &["--baseline", BASELINE]);
+    assert_eq!(code, Some(0), "{payload:#}");
+    assert_eq!(payload["findings"][0]["baselined"], true);
+
+    write(
+        &dir,
+        "jobs.py",
+        &format!(
+            "{PASSWORD_TASK}\n\n@task\ndef load_refunds(target_environment: str = \"dev\", dry_run: bool = False):\n    db_password = \"orders-pw-1\"\n    return db_password\n"
+        ),
+    );
+    let (code, payload) = run_json(&dir, &["--baseline", BASELINE]);
+    assert_eq!(code, Some(1), "{payload:#}");
+    let findings = payload["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 2, "{payload:#}");
+    assert_eq!(findings[0]["fingerprint"], findings[1]["fingerprint"]);
+    assert_eq!(findings[0]["baselined"], true);
+    assert_eq!(findings[1]["baselined"], false);
+    assert_eq!(findings[1]["line"], 12);
+
+    let (code, text) = text_audit(&dir, &["audit", ".", "--baseline", BASELINE]);
+    assert_eq!(code, Some(1));
+    assert!(
+        text.contains("\n    12  error  KV002  `db_password`"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("\n     6  error"),
+        "the baselined one is counted, not listed\n{text}"
+    );
+    assert!(text.contains("\n  · baselined: 1 (KV002 1)\n"), "{text}");
+    assert!(
+        text.contains("\nFAIL 1 new error, 0 new warnings\n"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 3: a baseline changes what gates, not what is true. A baselined
+/// KV001 still lowers the compliance rate the control plane computes.
+#[test]
+fn a_baselined_kv001_still_lowers_the_compliance_rate() {
+    let dir = baseline_project(
+        "baselined-kv001",
+        "from kovallent import task\n\n\n@task\ndef load_orders(target_environment: str = \"dev\", dry_run: bool = False):\n    return 1\n\n\n@task\ndef load_refunds():\n    return 2\n",
+    );
+    let (code, before) = run_json(&dir, &[]);
+    assert_eq!(code, Some(1), "{before:#}");
+    assert_eq!(compliance_rate(&before), 0.5, "{before:#}");
+
+    write_baseline(&dir);
+    let (code, after) = run_json(&dir, &["--baseline", BASELINE]);
+    assert_eq!(code, Some(0), "the KV001 is existing debt: {after:#}");
+    let kv001: Vec<&serde_json::Value> = after["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["code"] == "KV001" && f["severity"] == "error")
+        .collect();
+    assert_eq!(kv001.len(), 1, "{after:#}");
+    assert_eq!(kv001[0]["baselined"], true);
+    assert_eq!(kv001[0]["symbol"], "load_refunds");
+    assert_eq!(compliance_rate(&after), 0.5, "a baseline is not a pass");
+    assert_eq!(after["run"]["scope"], before["run"]["scope"]);
+    assert_eq!(after["run"]["errors"], before["run"]["errors"]);
+
+    let (_, text) = text_audit(&dir, &["audit", ".", "--baseline", BASELINE]);
+    assert!(text.contains("\nPASS no new findings\n"), "{text}");
+    assert!(text.contains("\n  · baselined: 2 (KV001 2)\n"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The SARIF drift notification, and the exact line the GitLab component and
+/// the orb match with grep (decision 5).
+fn drift_notification(sarif: &str, kind: &str) -> serde_json::Value {
+    let line = format!("\"drift_kind\": \"{kind}\"");
+    assert!(
+        sarif
+            .lines()
+            .any(|l| l.trim_start().trim_end_matches(',') == line),
+        "no `{line}` line\n{sarif}"
+    );
+    let log: serde_json::Value = serde_json::from_str(sarif).unwrap();
+    let notes = log["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .unwrap();
+    let drift: Vec<&serde_json::Value> = notes
+        .iter()
+        .filter(|n| n["properties"].get("drift_kind").is_some())
+        .collect();
+    assert_eq!(drift.len(), 1, "one drift notification\n{sarif}");
+    assert_eq!(drift[0]["level"], "error");
+    assert_eq!(drift[0]["properties"]["drift_kind"], kind);
+    drift[0].clone()
+}
+
+/// Decision 5: a tampered baseline is drift, exit 3, `BASELINE DRIFT`, with
+/// `drift_kind: "baseline"` - also when the tampering leaves findings new,
+/// since drift outranks findings.
+#[test]
+fn a_tampered_baseline_exits_3_with_baseline_drift() {
+    let dir = baseline_project("baseline-drift", PASSWORD_TASK);
+    let fingerprint = write_baseline(&dir);
+    let pin = pinned(&fingerprint);
+
+    let (code, payload) = run_json(&dir, &pin);
+    assert_eq!(code, Some(0), "{payload:#}");
+    let run = &payload["run"];
+    assert_eq!(run["baseline_sha256"], fingerprint.as_str());
+    assert_eq!(run["baseline_expected"], fingerprint.as_str());
+    assert_eq!(run["baseline_drift"], false);
+    assert_eq!(run["drift_kind"], serde_json::Value::Null);
+    let (_, sarif) = sarif_audit(&dir, &pin);
+    assert!(!sarif.contains("drift_kind"), "{sarif}");
+
+    // A raised count: still a valid baseline that records every finding, but
+    // not the one the repository pins.
+    let file = dir.join(BASELINE);
+    let original = std::fs::read_to_string(&file).unwrap();
+    let raised = original.replace("\"count\":1", "\"count\":2");
+    assert_ne!(raised, original);
+    std::fs::write(&file, &raised).unwrap();
+    let (code, payload) = run_json(&dir, &pin);
+    assert_eq!(code, Some(3), "{payload:#}");
+    let run = &payload["run"];
+    assert_eq!(run["drift_kind"], "baseline");
+    assert_eq!(run["baseline_drift"], true);
+    assert_eq!(run["contract_drift"], false);
+    assert_eq!(run["baseline_expected"], fingerprint.as_str());
+    let local = run["baseline_sha256"].as_str().unwrap().to_string();
+    assert_ne!(local, fingerprint);
+    assert_eq!(payload["findings"][0]["baselined"], true);
+
+    let mut args = vec!["audit", "."];
+    args.extend_from_slice(&pin);
+    let (code, text) = text_audit(&dir, &args);
+    assert_eq!(code, Some(3));
+    assert!(text.contains("BASELINE DRIFT"), "{text}");
+    assert!(!text.contains("CONTRACT DRIFT"), "{text}");
+    assert!(
+        text.contains(&fingerprint) && text.contains(&local),
+        "{text}"
+    );
+    assert!(text.contains("not a code failure"), "{text}");
+
+    let (code, sarif) = sarif_audit(&dir, &pin);
+    assert_eq!(code, Some(3));
+    let note = drift_notification(&sarif, "baseline");
+    assert_eq!(note["properties"]["expected"], fingerprint.as_str());
+    assert_eq!(note["properties"]["actual"], local.as_str());
+
+    // An entry removed: the finding is new too, and drift still outranks it.
+    let mut emptied: serde_json::Value = serde_json::from_str(&original).unwrap();
+    emptied["findings"] = serde_json::json!([]);
+    std::fs::write(&file, serde_json::to_string(&emptied).unwrap()).unwrap();
+    let (code, payload) = run_json(&dir, &pin);
+    assert_eq!(code, Some(3), "drift outranks findings: {payload:#}");
+    assert_eq!(payload["run"]["drift_kind"], "baseline");
+    assert_eq!(payload["findings"][0]["baselined"], false);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 5: a changed contract with a matching baseline is contract
+/// drift; when both pins fail, the run reports contract drift and doesn't
+/// evaluate the baseline.
+#[test]
+fn a_changed_contract_is_contract_drift_even_when_the_baseline_drifted_too() {
+    let dir = baseline_project("contract-drift", PASSWORD_TASK);
+    let fingerprint = write_baseline(&dir);
+    let pin = pinned(&fingerprint);
+    write(
+        &dir,
+        ".kovallent.yaml",
+        "version: 1\nsecrets:\n  ignore_marker: \"kovallent:ok-secret\"\n",
+    );
+
+    let check = |what: &str| {
+        let (code, payload) = run_json(&dir, &pin);
+        assert_eq!(code, Some(3), "{what}: {payload:#}");
+        let run = &payload["run"];
+        assert_eq!(run["drift_kind"], "contract", "{what}");
+        assert_eq!(run["contract_drift"], true, "{what}");
+        assert_eq!(run["baseline_drift"], false, "{what}: not evaluated");
+
+        let mut args = vec!["audit", "."];
+        args.extend_from_slice(&pin);
+        let (code, text) = text_audit(&dir, &args);
+        assert_eq!(code, Some(3), "{what}");
+        assert!(text.contains("CONTRACT DRIFT"), "{what}\n{text}");
+        assert!(!text.contains("BASELINE DRIFT"), "{what}\n{text}");
+
+        let (code, sarif) = sarif_audit(&dir, &pin);
+        assert_eq!(code, Some(3), "{what}");
+        let note = drift_notification(&sarif, "contract");
+        assert_eq!(note["properties"]["expected"], PINNED_CONTRACT);
+        assert!(!sarif.contains("\"drift_kind\": \"baseline\""), "{what}");
+    };
+    check("the contract changed");
+
+    let file = dir.join(BASELINE);
+    let raised = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace("\"count\":1", "\"count\":2");
+    std::fs::write(&file, raised).unwrap();
+    check("both changed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 5: `--expect-baseline` is a pin on a baseline, so it needs one
+/// and a value; a baseline that can't be read is a tool error, never a pass.
+#[test]
+fn baseline_usage_errors_are_exit_2() {
+    let dir = baseline_project("baseline-usage", PASSWORD_TASK);
+    let fingerprint = write_baseline(&dir);
+    for (case, args) in [
+        (
+            "an empty --expect-baseline",
+            vec![
+                "audit",
+                ".",
+                "--baseline",
+                BASELINE,
+                "--expect-baseline",
+                "",
+            ],
+        ),
+        (
+            "a malformed --expect-baseline",
+            vec![
+                "audit",
+                ".",
+                "--baseline",
+                BASELINE,
+                "--expect-baseline",
+                "not-hex",
+            ],
+        ),
+        (
+            "--expect-baseline without --baseline",
+            vec!["audit", ".", "--expect-baseline", &fingerprint],
+        ),
+        (
+            "a missing baseline",
+            vec!["audit", ".", "--baseline", "nope.json"],
+        ),
+    ] {
+        let (code, stdout, stderr) = audit_streams(&dir, &args);
+        assert_eq!(code, Some(2), "{case}\n{stdout}\n{stderr}");
+    }
+    let (_, _, stderr) = audit_streams(
+        &dir,
+        &[
+            "audit",
+            ".",
+            "--baseline",
+            BASELINE,
+            "--expect-baseline",
+            "",
+        ],
+    );
+    assert!(stderr.contains("--expect-baseline"), "{stderr}");
+
+    // A baseline that doesn't parse, even with every finding recorded.
+    std::fs::write(dir.join(BASELINE), "{\"version\": 1}\n").unwrap();
+    let (code, _, stderr) = audit_streams(&dir, &["audit", ".", "--baseline", BASELINE]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains(BASELINE), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Decision 6: `--changed-since` audits the files changed since the merge
+/// base, untracked ones included, says so in the verdict, and records the
+/// merge base. A changed contract widens it to the whole tree.
+#[test]
+fn changed_since_audits_only_the_changed_files() {
+    let dir = baseline_project("changed-since", PASSWORD_TASK);
+    let git = |args: &[&str]| -> String {
+        let out = Command::new("git")
+            .args([
+                "-c",
+                "user.name=kv-cli test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "init.defaultBranch=main",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("git runs");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    write(&dir, "other.py", PASSWORD_TASK);
+    write(&dir, "edited.py", PASSWORD_TASK);
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    git(&["checkout", "-qb", "feature"]);
+    write(
+        &dir,
+        "edited.py",
+        &PASSWORD_TASK.replace("orders-pw-1", "orders-pw-2"),
+    );
+    git(&["commit", "-qam", "edit"]);
+    write(&dir, "untracked.py", PASSWORD_TASK);
+
+    let (code, payload) = run_json(&dir, &["--changed-since", "main"]);
+    assert_eq!(code, Some(1), "{payload:#}");
+    let audited: Vec<&str> = payload["run"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(audited, ["edited.py", "untracked.py"]);
+    assert_eq!(payload["run"]["scoped_to"]["changed_since"], "main");
+    assert_eq!(payload["run"]["scoped_to"]["base"], base.as_str());
+
+    let (code, text) = text_audit(&dir, &["audit", ".", "--changed-since", "main"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        text.contains(&format!(
+            "\n  · changed files only: since main (merge base {})\n",
+            &base[..12]
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nFAIL 2 errors, 0 warnings (changed files only)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("other.py"), "{text}");
+
+    // A changed contract decides how every file is judged: the whole tree.
+    write(&dir, ".kovallent.yaml", "version: 1\n# reviewed\n");
+    let (code, payload) = run_json(&dir, &["--changed-since", "main"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(payload["run"]["scoped_to"], serde_json::Value::Null);
+    assert_eq!(payload["run"]["files"].as_array().unwrap().len(), 4);
+    let (_, text) = text_audit(&dir, &["audit", ".", "--changed-since", "main"]);
+    assert!(
+        text.contains("\n  · whole tree: .kovallent.yaml changed since main"),
+        "{text}"
+    );
+    assert!(!text.contains("(changed files only)"), "{text}");
+
+    // A ref that doesn't resolve, and a baseline from part of the tree.
+    let (code, _, stderr) = audit_streams(&dir, &["audit", ".", "--changed-since", "no-such-ref"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    let (code, _, stderr) = audit_streams(&dir, &["baseline", "write", "--changed-since", "main"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(!dir.join(BASELINE).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--changed-since` outside a git repository is a tool error.
+#[test]
+fn changed_since_outside_git_is_exit_2() {
+    let dir = baseline_project("changed-since-no-git", PASSWORD_TASK);
+    let (code, _, stderr) = audit_streams(&dir, &["audit", ".", "--changed-since", "main"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Every finding 0.16.1 reported on `samples/` under `--strict` keeps its
+/// fingerprint byte for byte, with its path, line, code, severity, symbol
+/// and subject. `tests/fixtures/samples-findings-0.16.1.tsv` was taken from
+/// main before ADR 0007 was implemented; a baseline written then must still
+/// match.
+#[test]
+fn samples_findings_keep_their_0_16_1_fingerprints() {
+    let tsv = repo_file("tests/fixtures/samples-findings-0.16.1.tsv");
+    let mut want: Vec<Vec<String>> = tsv
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .map(|l| l.split('\t').map(str::to_string).collect())
+        .collect();
+    assert_eq!(want.len(), 56);
+
+    let (code, stdout) = repo_run(&["audit", "--strict", "--format", "json", "samples/"]);
+    assert_eq!(code, Some(1));
+    let payload: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let field = |f: &serde_json::Value, k: &str| match &f[k] {
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    let mut got: Vec<Vec<String>> = payload["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            [
+                "path",
+                "line",
+                "code",
+                "severity",
+                "symbol",
+                "subject",
+                "fingerprint",
+            ]
+            .iter()
+            .map(|k| field(f, k))
+            .collect()
+        })
+        .collect();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+}
+
+/// The GitHub Action's audit, annotation and summary steps with a baseline
+/// (ADR 0007): `--fail-on-new-suppressions` whenever `baseline` is set,
+/// `expect-baseline` required with it, and a cause-specific message on exit 3
+/// from the report's `drift_kind`.
+#[cfg(unix)]
+#[test]
+fn the_action_passes_the_baseline_and_names_the_drift() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let project = baseline_project("action-baseline", PASSWORD_TASK);
+    let fingerprint = write_baseline(&project);
+    let runner = tempdir("action-runner");
+    let output = runner.join("output");
+    let path = std::env::var("PATH").unwrap();
+    // (exit-code, verdict, the step's stdout, the report)
+    let audit = |vars: &[(&str, &str)]| -> (String, String, String, String) {
+        let _ = std::fs::remove_file(&output);
+        let out = Command::new("bash")
+            .arg(repo.join("action/audit.sh"))
+            .current_dir(&project)
+            .env_clear()
+            .env("PATH", &path)
+            .env("KV_BIN", bin())
+            .env("RUNNER_TEMP", &runner)
+            .env("GITHUB_OUTPUT", &output)
+            .env("INPUT_STRICT", "true")
+            .env("INPUT_PATHS", ".")
+            .env("INPUT_EXPECT_CONTRACT", PINNED_CONTRACT)
+            .envs(vars.iter().copied())
+            .output()
+            .expect("bash runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "the step always succeeds\n{stdout}"
+        );
+        let recorded = std::fs::read_to_string(&output).unwrap();
+        let get = |key: &str| {
+            recorded
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{key}=")))
+                .unwrap_or_else(|| panic!("no {key}\n{recorded}"))
+                .to_string()
+        };
+        (get("exit-code"), get("verdict"), stdout, get("report"))
+    };
+    let pin = [
+        ("INPUT_BASELINE", BASELINE),
+        ("INPUT_EXPECT_BASELINE", fingerprint.as_str()),
+    ];
+
+    let (code, verdict, stdout, report) = audit(&pin);
+    assert_eq!(
+        (code.as_str(), verdict.as_str()),
+        ("0", "compliant"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(&format!(
+            "--baseline {BASELINE} --expect-baseline {fingerprint} --fail-on-new-suppressions"
+        )),
+        "{stdout}"
+    );
+    let annotations = annotate(repo, &project, &report);
+    assert!(!annotations.contains("::error"), "{annotations}");
+    assert!(
+        annotations.contains("Not annotated: 1 baselined finding(s)"),
+        "{annotations}"
+    );
+
+    for (case, vars) in [
+        ("no expect-baseline", vec![("INPUT_BASELINE", BASELINE)]),
+        (
+            "an empty expect-baseline",
+            vec![("INPUT_BASELINE", BASELINE), ("INPUT_EXPECT_BASELINE", "")],
+        ),
+        (
+            "an expect-baseline with no baseline",
+            vec![("INPUT_EXPECT_BASELINE", fingerprint.as_str())],
+        ),
+    ] {
+        let (code, verdict, stdout, _) = audit(&vars);
+        assert_eq!(
+            (code.as_str(), verdict.as_str()),
+            ("2", "tool-error"),
+            "{case}\n{stdout}"
+        );
+    }
+
+    let (code, verdict, stdout, report) = audit(&[
+        ("INPUT_BASELINE", BASELINE),
+        ("INPUT_EXPECT_BASELINE", "0000000000000000"),
+    ]);
+    assert_eq!(
+        (code.as_str(), verdict.as_str()),
+        ("3", "baseline-drift"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("::error title=kv-cli baseline drift::Baseline drift: .kovallent-baseline.json no longer matches the pinned fingerprint."),
+        "{stdout}"
+    );
+    let summary = summarize(repo, &runner, &report, "3");
+    assert!(
+        summary.starts_with("## kv-cli: ❌ Baseline drift (exit 3)\n"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("| Expected baseline | `0000000000000000` — **drift** |"),
+        "{summary}"
+    );
+
+    let (code, verdict, stdout, report) = audit(&[
+        ("INPUT_EXPECT_CONTRACT", "0000000000000000"),
+        pin[0],
+        pin[1],
+    ]);
+    assert_eq!(
+        (code.as_str(), verdict.as_str()),
+        ("3", "contract-drift"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("::error title=kv-cli contract drift::Contract drift: .kovallent.yaml no longer matches the pinned fingerprint."),
+        "{stdout}"
+    );
+    let summary = summarize(repo, &runner, &report, "3");
+    assert!(
+        summary.starts_with("## kv-cli: ❌ Contract drift (exit 3)\n"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("not checked (contract drift)"),
+        "{summary}"
+    );
+
+    // A new finding and a new marker both gate; only the new finding is
+    // annotated.
+    write(
+        &project,
+        "jobs.py",
+        &format!(
+            "{PASSWORD_TASK}\n\n@task\ndef load_refunds(target_environment: str = \"dev\", dry_run: bool = False):\n    db_password = \"orders-pw-1\"\n    return db_password\n"
+        ),
+    );
+    let (code, verdict, _, report) = audit(&pin);
+    assert_eq!((code.as_str(), verdict.as_str()), ("1", "findings"));
+    let annotations = annotate(repo, &project, &report);
+    assert_eq!(
+        annotations.matches("::error file=").count(),
+        1,
+        "{annotations}"
+    );
+    assert!(
+        annotations.contains("::error file=jobs.py,line=12,"),
+        "{annotations}"
+    );
+    write(
+        &project,
+        "jobs.py",
+        &format!("{PASSWORD_TASK}{SECOND_MARKED_TASK}"),
+    );
+    let (code, verdict, _, report) = audit(&pin);
+    assert_eq!((code.as_str(), verdict.as_str()), ("1", "findings"));
+    let summary = summarize(repo, &runner, &report, "1");
+    assert!(
+        summary.contains("| Suppressed | 1, 1 new (new ones gate) |"),
+        "{summary}"
+    );
+
+    let _ = std::fs::remove_dir_all(&project);
+    let _ = std::fs::remove_dir_all(&runner);
+}
+
+/// `action/annotate.sh` on a report; returns what it printed.
+#[cfg(unix)]
+fn annotate(repo: &Path, project: &Path, report: &str) -> String {
+    let out = Command::new("bash")
+        .arg(repo.join("action/annotate.sh"))
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap())
+        .env("REPORT", report)
+        .env("WORKDIR", project)
+        .env("FIRST_PATH", ".")
+        .env("GITHUB_WORKSPACE", project)
+        .output()
+        .expect("bash runs");
+    assert_eq!(out.status.code(), Some(0));
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+/// `action/summary.sh` on a report; returns the job summary it wrote.
+#[cfg(unix)]
+fn summarize(repo: &Path, runner: &Path, report: &str, code: &str) -> String {
+    let file = runner.join("summary.md");
+    let _ = std::fs::remove_file(&file);
+    let out = Command::new("bash")
+        .arg(repo.join("action/summary.sh"))
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap())
+        .env("REPORT", report)
+        .env("EXIT_CODE", code)
+        .env("GITHUB_STEP_SUMMARY", &file)
+        .output()
+        .expect("bash runs");
+    assert_eq!(out.status.code(), Some(0));
+    std::fs::read_to_string(&file).unwrap()
 }
