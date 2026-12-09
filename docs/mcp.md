@@ -15,6 +15,10 @@ directly, instead of running kv-cli in a shell and parsing its text output.
 
 The decisions behind it are [ADR 0006](adr/0006-mcp-server.md).
 
+The server answers only the tools an agent chooses to call. To run kv-cli after every file the
+agent edits, whether it asks or not, add a client hook as well: see
+[Agent hooks](agent-hooks.md).
+
 ## Install
 
 Install kv-cli as usual (see the [Quickstart](../README.md#quickstart)) and check that the
