@@ -1573,6 +1573,32 @@ fn readme_snippets_pin_this_release() {
     }
 }
 
+/// `server.json` is the record published to the MCP Registry. Its version
+/// and every package version are this release, the one `Cargo.toml` declares,
+/// so a version bump cannot publish a stale record. The publish workflow
+/// checks the same equality and fails if it does not hold.
+#[test]
+fn server_json_matches_this_release() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(repo.join("server.json")).unwrap()).unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        doc["version"].as_str(),
+        Some(version),
+        "server.json version"
+    );
+    let packages = doc["packages"].as_array().expect("server.json packages");
+    assert!(!packages.is_empty(), "server.json has no package");
+    for package in packages {
+        assert_eq!(
+            package["version"].as_str(),
+            Some(version),
+            "server.json package version"
+        );
+    }
+}
+
 /// Every preset in docs/standards/ - each ```yaml block that starts with
 /// `version: 1` - is a contract kv-cli accepts, uses only keys from
 /// schema/contract.v1.json, and has the fingerprint its page states. A
