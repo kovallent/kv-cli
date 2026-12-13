@@ -175,7 +175,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kovallent/kv-cli@v0.17.0
+      - uses: kovallent/kv-cli@v0.17.1
         with:
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
 ```
@@ -201,7 +201,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install kv-cli
         env:
-          KV_VERSION: v0.17.0
+          KV_VERSION: v0.17.1
           TARGET: x86_64-unknown-linux-gnu
         run: |
           cd "$RUNNER_TEMP"
@@ -266,6 +266,8 @@ A baselined finding is still a finding: it stays in the report and still counts 
 
 ## Use with AI agents
 
+<!-- mcp-name: io.github.kovallent/kv-cli -->
+
 `kv-cli mcp` serves kv-cli's checks to AI coding agents over the [Model Context Protocol](https://modelcontextprotocol.io), as tools: `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply`. It is the same binary, so the agent runs the same rules as CI. It runs locally over stdin and stdout, with no network. In Claude Code:
 
 ```bash
@@ -283,7 +285,7 @@ An MCP server only answers the tools an agent chooses to call. To audit every fi
 ```yaml
 repos:
   - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.17.0
+    rev: v0.17.1
     hooks:
       - id: kv-cli            # audits staged Python, notebooks and config files
       - id: kv-cli-contract   # validates .kovallent.yaml when it changes
@@ -391,7 +393,7 @@ repos:
       # Run the formatter.
       - id: ruff-format
   - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.17.0
+    rev: v0.17.1
     hooks:
       - id: kv-cli            # audits staged Python, notebooks and config files
       - id: kv-cli-contract   # validates .kovallent.yaml when it changes
@@ -445,7 +447,7 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 ### Other ways to install
 
 ```bash
-cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.0
+cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.1
 ```
 
 Building from source (`cargo install`, `make release`) needs a C compiler for the tree-sitter grammar: Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu. The first compile takes a few minutes.
