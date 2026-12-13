@@ -15,6 +15,21 @@ Nothing yet.
 
 ---
 
+## [0.17.1] — 2026-12-13
+
+Add MCP Registry metadata (server.json, mcp-name marker). The CLI's output,
+every fingerprint, the JSON payload (`schema_version` 1) and the exit codes
+are as in 0.17.0.
+
+### Added
+
+- **Add MCP Registry metadata (server.json, mcp-name marker).** `server.json`
+  names the server for the [MCP Registry](https://registry.modelcontextprotocol.io),
+  and the README carries the `mcp-name` marker PyPI publishes as the package
+  description.
+
+---
+
 ## [0.17.0] — 2026-12-09
 
 Suppressions are reported, baselines let a repository with existing findings

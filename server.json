@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kovallent/kv-cli",
+  "description": "Agents can audit, read the rules and the contract, and preview a fix, then apply it via kv-cli mcp.",
+  "repository": {
+    "url": "https://github.com/kovallent/kv-cli",
+    "source": "github"
+  },
+  "version": "0.17.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "kv-cli",
+      "version": "0.17.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
