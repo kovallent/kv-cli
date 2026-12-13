@@ -1,12 +1,60 @@
 # kv-cli
 
-**Local contract guardrails for Python data pipelines.** Airflow, dbt, Databricks, Snowpark, Flink, Polars.
+**Agents audit Python data pipelines over MCP.** Local contract guardrails for Python data pipelines. Airflow, dbt, Databricks, Snowpark, Flink, Polars.
+
+`kv-cli mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when kv-cli exits `0` in CI.
 
 [![CI](https://github.com/kovallent/kv-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/kovallent/kv-cli/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/kovallent/kv-cli)](https://github.com/kovallent/kv-cli/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/kv-cli)](https://pypi.org/project/kv-cli/)
+[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.kovallent%252Fkv-cli%2Fversions%2Flatest&query=%24.server.version&prefix=v&label=MCP%20Registry)](https://registry.modelcontextprotocol.io/?q=io.github.kovallent%2Fkv-cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macos%20%7C%20windows-lightgrey)](https://github.com/kovallent/kv-cli/releases)
 [![Discussions](https://img.shields.io/badge/discussions-open-purple)](https://github.com/kovallent/kv-cli/discussions)
+
+![A captioned recording of a terminal session on a one-file project, zooming in on each result. kv-cli init writes the contract, .kovallent.yaml, and prints its fingerprint. The job hardcodes DB_PASSWORD and a production s3:// path, and run_load doesn't take target_environment. kv-cli audit fails with 2 errors and 2 warnings, showing the password redacted. kv-cli fix adds target_environment and dry_run, moves the password to os.environ and says to rotate it, git diff shows the change, and kv-cli audit passes with one warning left for the s3:// path.](docs/media/kv-cli-demo-v2.gif)
+
+## Quickstart
+
+```bash
+pip install kv-cli
+# or: pipx install kv-cli
+kv-cli audit
+```
+
+`kv-cli audit` works with built-in defaults. Exit `0` means compliant and `1` means findings. `kv-cli init` writes `.kovallent.yaml` when you want to tune the rules. Homebrew, the release archives and a source build are under [Install](#install).
+
+## Use with AI agents
+
+<!-- mcp-name: io.github.kovallent/kv-cli -->
+
+In Claude Code:
+
+```bash
+claude mcp add --transport stdio kv-cli -- kv-cli mcp
+```
+
+Cursor and Claude Code's `.mcp.json` use this shape:
+
+```json
+{
+  "mcpServers": {
+    "kv-cli": {
+      "type": "stdio",
+      "command": "kv-cli",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+[docs/mcp.md](docs/mcp.md) has the setup for Claude Code, Cursor and VS Code, what each tool returns and why an agent's reach stops where it does.
+
+An agent can audit, read the rules and the contract, and preview a fix, then apply that preview. It can't edit the contract, read the fingerprint pinned in CI or declare a check passed, and every result redacts credentials, fix diffs included.
+
+An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kv-cli audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
+
+## Rules
 
 Some pipeline bugs are syntactically fine and pass their tests. They break only when the code runs somewhere other than the author's laptop. `kv-cli` catches three kinds before the code leaves the workstation, and checks function names against your own conventions if your contract sets any:
 
@@ -19,13 +67,9 @@ Some pipeline bugs are syntactically fine and pass their tests. They break only 
 
 It is a single binary with no runtime dependencies. It parses your code locally with tree-sitter, needs no account and makes no network call. Run `kv-cli explain KV002` for any rule's reference, offline.
 
----
-
 ## What a run looks like
 
-![A captioned recording of a terminal session on a one-file project, zooming in on each result. kv-cli init writes the contract, .kovallent.yaml, and prints its fingerprint. The job hardcodes DB_PASSWORD and a production s3:// path, and run_load doesn't take target_environment. kv-cli audit fails with 2 errors and 2 warnings, showing the password redacted. kv-cli fix adds target_environment and dry_run, moves the password to os.environ and says to rotate it, git diff shows the change, and kv-cli audit passes with one warning left for the s3:// path.](docs/media/kv-cli-demo-v2.gif)
-
-This is a real session against [`samples/deploy.py`](samples/deploy.py), shortened where marked `…`:
+The recording at the top is a real session against [`samples/deploy.py`](samples/deploy.py), shortened where marked `…`:
 
 ```text
 $ kv-cli init
@@ -74,18 +118,17 @@ FIXED applied 18 changes across 1 file
 - **`fix` rewrites code rather than describing it.** It inserts missing parameters and moves credentials to `os.environ`. It leaves a hardcoded *default* as a `manual:` item, because `os.environ[...]` in a default is read once, at import time.
 - **The run states its scope.** `7 in scope, 0 framework-exempt, …` is the denominator behind the result. Without it, a repository where every function is framework-owned would look identical to one that complies.
 
----
+## Install
 
-## Quickstart
-
-**1. Install.** From PyPI, with pip or uv:
+From PyPI, with pip, pipx or uv:
 
 ```bash
 pip install kv-cli
+pipx install kv-cli
 uv tool install kv-cli
 ```
 
-Either one installs the prebuilt binary from a wheel, with no Rust toolchain needed. There are wheels for Linux x86-64 and ARM64 (glibc and musl), macOS Apple silicon and Intel, and Windows x86-64. On any other platform, pip builds from source, which needs Rust and a C compiler.
+Each one installs the prebuilt binary from a wheel, with no Rust toolchain needed. There are wheels for Linux x86-64 and ARM64 (glibc and musl), macOS Apple silicon and Intel, and Windows x86-64. On any other platform, pip builds from source, which needs Rust and a C compiler.
 
 On macOS or Linux with Homebrew:
 
@@ -119,7 +162,7 @@ Each release ships `SHA256SUMS`. To verify a download, run `grep "$TARGET" SHA25
 
 > **macOS says the app "cannot be opened"?** The binary is not notarized, and archives downloaded through a browser are quarantined. Run `xattr -d com.apple.quarantine kv-cli`. Downloads made with `curl`, as above, are not affected.
 
-**2. Run it on a pipeline repository.**
+Run it on a pipeline repository.
 
 ```bash
 cd ~/your-pipeline-repo
@@ -154,7 +197,13 @@ kv-cli audit samples/compliant.py     # PASS — must always be clean
 
 If no file matched at all, that is not a pass. The run exits `2` with `no files to audit` and names the patterns it tried.
 
----
+### Other ways to install
+
+```bash
+cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.1
+```
+
+Building from source (`cargo install`, `make release`) needs a C compiler for the tree-sitter grammar: Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu. The first compile takes a few minutes.
 
 ## Use it in CI
 
@@ -261,22 +310,6 @@ kv-cli audit --strict --baseline .kovallent-baseline.json --expect-baseline <fin
 ```
 
 A baselined finding is still a finding: it stays in the report and still counts against the compliance rate. Pin the baseline's fingerprint as you pin the contract's, so a pull request can't add its own findings to it; a mismatch is `BASELINE DRIFT`, exit `3`. The Action, the GitLab component and the orb take `baseline` and `expect-baseline` inputs. [Baselines](docs/baselines.md) covers pinning, pruning what has been fixed, and why the baseline doesn't change the rate.
-
----
-
-## Use with AI agents
-
-<!-- mcp-name: io.github.kovallent/kv-cli -->
-
-`kv-cli mcp` serves kv-cli's checks to AI coding agents over the [Model Context Protocol](https://modelcontextprotocol.io), as tools: `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply`. It is the same binary, so the agent runs the same rules as CI. It runs locally over stdin and stdout, with no network. In Claude Code:
-
-```bash
-claude mcp add --transport stdio kv-cli -- kv-cli mcp
-```
-
-An agent can audit, read the rules and the contract, and preview a fix, then apply that preview. It can't edit the contract, read the fingerprint pinned in CI or declare a check passed, and every result redacts credentials, fix diffs included. [docs/mcp.md](docs/mcp.md) has the setup for Claude Code, Cursor and VS Code, what each tool returns and why an agent's reach stops where it does.
-
-An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kv-cli audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
 
 ---
 
@@ -443,14 +476,6 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
 - [Development](docs/development.md): building, testing and the labelled corpus.
 - [Architecture decisions](docs/adr/) and the [changelog](CHANGELOG.md).
-
-### Other ways to install
-
-```bash
-cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.1
-```
-
-Building from source (`cargo install`, `make release`) needs a C compiler for the tree-sitter grammar: Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu. The first compile takes a few minutes.
 
 ---
 
