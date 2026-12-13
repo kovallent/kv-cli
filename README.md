@@ -1,6 +1,6 @@
 # kv-cli
 
-**Agents audit Python data pipelines over MCP.** Local contract guardrails for Python data pipelines. Airflow, dbt, Databricks, Snowpark, Flink, Polars.
+**Agents audit Python data pipeline code over MCP.** Local contract guardrails for Python data pipelines. Airflow, dbt, Databricks, Snowpark, Flink, Polars.
 
 `kv-cli mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when kv-cli exits `0` in CI.
 
