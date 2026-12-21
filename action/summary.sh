@@ -4,7 +4,7 @@
 # undecided.
 #
 # Best-effort: if this step cannot write a summary, it warns and the gate still
-# exits with kv-cli's code.
+# exits with kov's code.
 #
 # In: REPORT, EXIT_CODE, KV_VERSION, GITHUB_STEP_SUMMARY
 set -uo pipefail
@@ -20,7 +20,7 @@ fi
 case "$code" in
   0) verdict="✅ Compliant"; meaning="Nothing to report." ;;
   1) verdict="❌ Findings"; meaning="This change does not satisfy the contract. Findings are annotated on the pull request, up to GitHub's per-step limit; the JSON report lists them all." ;;
-  2) verdict="⚠️ Tool error"; meaning="kv-cli could not complete the run; this step's log has the error. An unset expect-contract variable, or an unset expect-baseline one with a baseline, lands here on purpose." ;;
+  2) verdict="⚠️ Tool error"; meaning="kov could not complete the run; this step's log has the error. An unset expect-contract variable, or an unset expect-baseline one with a baseline, lands here on purpose." ;;
   3)
     if [ "$kind" = baseline ]; then
       verdict="❌ Baseline drift"; meaning="The local baseline is not the one this repository pins, so findings were judged against the wrong record of existing debt. This is not a code failure: it escalates to whoever owns the pins."
@@ -28,7 +28,7 @@ case "$code" in
       verdict="❌ Contract drift"; meaning="The local contract is not the one this repository pins, so any findings were computed against the wrong rules. This is not a code failure: it escalates to whoever owns the pins."
     fi
     ;;
-  *) verdict="⚠️ Tool error"; meaning="kv-cli exited with unexpected code ${code:-none}." ;;
+  *) verdict="⚠️ Tool error"; meaning="kov exited with unexpected code ${code:-none}." ;;
 esac
 
 row() { # code, verdict, owner
@@ -38,7 +38,7 @@ row() { # code, verdict, owner
 }
 
 {
-  echo "## kv-cli: $verdict (exit ${code:-?})"
+  echo "## kov: $verdict (exit ${code:-?})"
   echo
   echo "$meaning"
   echo
@@ -57,7 +57,7 @@ row() { # code, verdict, owner
         "",
         "| Functions | Count | Meaning |",
         "| --- | ---: | --- |",
-        "| `functions_total` | \($r.scope.functions_total) | Every function kv-cli found |",
+        "| `functions_total` | \($r.scope.functions_total) | Every function kov found |",
         "| `functions_in_scope` | \($r.scope.functions_in_scope) | Checked against the contract (includes report-only) |",
         "| `functions_report_only` | \($r.scope.functions_report_only) | In scope, but a framework forbids auto-fixing them |",
         "| `functions_exempt_framework` | \($r.scope.functions_exempt_framework) | Excluded because a framework owns the signature |",
@@ -68,7 +68,7 @@ row() { # code, verdict, owner
         "",
         "| | |",
         "| --- | --- |",
-        "| kv-cli | \($r.tool_version)\(if $version != "" then " (release \($version))" else "" end) |",
+        "| kov | \($r.tool_version)\(if $version != "" then " (release \($version))" else "" end) |",
         "| Files scanned | \($r.files_scanned) |",
         "| Findings | \($r.errors) error, \($r.warnings) warning\(if $r.strict then " (strict: warnings gate)" else "" end)\(if $r.baseline_path then ", \([.findings[] | select(.baselined == true)] | length) of them baselined" else "" end) |",
         "| Suppressed | \($r.suppressions // [] | length)\(if $r.baseline_path then ", \([($r.suppressions // [])[] | select(.baselined == false)] | length) new\(if $r.fail_on_new_suppressions then " (new ones gate)" else "" end)" else "" end) |",
@@ -79,8 +79,8 @@ row() { # code, verdict, owner
         "| Expected baseline | \(if $r.baseline_expected then "`\($r.baseline_expected)`" + (if $r.baseline_drift then " — **drift**" elif $r.drift_kind == "contract" then " — not checked (contract drift)" else " — matches" end) else "not pinned" end) |"
     ' "$REPORT"
   else
-    echo "No JSON report: kv-cli exited before writing one, so there is no scope block to show."
+    echo "No JSON report: kov exited before writing one, so there is no scope block to show."
   fi
-} >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}" || echo "::warning title=kv-cli summary::the job summary could not be written."
+} >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}" || echo "::warning title=kov summary::the job summary could not be written."
 
 exit 0

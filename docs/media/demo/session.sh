@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The session in docs/media/kv-cli-demo.gif. record.sh runs it inside
 # asciinema, in a scratch copy of project/: each command is typed out, then run
-# for real, so every line of output is kv-cli's own.
+# for real, so every line of output is kov's own.
 set -u
 
 PROMPT=$'\e[1;34macme-pipelines\e[0m \e[2m$\e[0m '
@@ -33,15 +33,15 @@ scene() {
 }
 
 scene
-run "kv-cli init" 2
+run "kov init" 2
 run "cat jobs/load_orders.py" 3
 scene
-run "kv-cli audit" 5
+run "kov audit" 5
 scene
-run "kv-cli fix" 4
+run "kov fix" 4
 scene
 run "git diff" 4
 scene
-run "kv-cli audit" 1
+run "kov audit" 1
 printf '%s' "$PROMPT"
 sleep 1

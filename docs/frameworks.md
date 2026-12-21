@@ -1,6 +1,6 @@
 # Framework support
 
-Run `kv-cli frameworks` for the live list. Each profile is scoped to files that actually use the framework — detected from imports, or for dbt from the `model(dbt, session)` signature. That scoping is what makes aggressive rules safe: `account` and `warehouse` would be noisy globally, but in a file that imports `snowflake` they are precise.
+Run `kov frameworks` for the live list. Each profile is scoped to files that actually use the framework — detected from imports, or for dbt from the `model(dbt, session)` signature. That scoping is what makes aggressive rules safe: `account` and `warehouse` would be noisy globally, but in a file that imports `snowflake` they are precise.
 
 | Profile | Detected by | Contributes |
 | --- | --- | --- |

@@ -12,7 +12,7 @@ use std::process::Command;
 mod common;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_kv-cli")
+    env!("CARGO_BIN_EXE_kov")
 }
 
 fn write(dir: &Path, name: &str, content: &str) {
@@ -35,7 +35,7 @@ fn run_json(dir: &Path, extra_args: &[&str]) -> (Option<i32>, serde_json::Value)
         .args(&args)
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "stdout was not valid JSON: {e}\nstdout: {}\nstderr: {}",
@@ -74,7 +74,7 @@ fn syntax_error_is_visible_in_json_and_gates_only_under_strict() {
     assert_eq!(skipped[0]["reason"], "syntax_error");
     assert_eq!(skipped[0]["severity"], "warning");
     assert!(payload["findings"].as_array().unwrap().is_empty());
-    // Exit criterion: every file kv-cli resolved for scanning is accounted
+    // Exit criterion: every file kov resolved for scanning is accounted
     // for as either analysed or skipped. Here there is exactly one file and
     // it is skipped, so files_scanned and skipped.len() agree.
     assert_eq!(payload["run"]["files_scanned"], 1);
@@ -152,7 +152,7 @@ fn non_utf8_source_is_unreadable_and_says_so() {
     // `fix` cannot re-encode a file, so the text output does not suggest it.
     let (_, stdout) = text_audit(&dir, &["audit", "."]);
     assert!(stdout.contains("1 skipped"), "{stdout}");
-    assert!(!stdout.contains("kv-cli fix"), "{stdout}");
+    assert!(!stdout.contains("kov fix"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -191,7 +191,7 @@ fn syntax_error_is_visible_in_text_output_too() {
         .args(["audit", ".", "--no-color"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     assert_eq!(out.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("broken.py"), "{stdout}");
@@ -214,7 +214,7 @@ fn a_second_fix_run_keeps_the_original_backup() {
             .args(["fix", "app.py", "--no-color"])
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         assert_eq!(out.status.code(), Some(0));
         String::from_utf8_lossy(&out.stdout).to_string()
     };
@@ -259,7 +259,7 @@ fn misspelled_contract_key_is_a_tool_error() {
         .args(["audit", ".", "--no-color"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("name_pattern"), "{stderr}");
@@ -272,7 +272,7 @@ fn audit_streams(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).to_string(),
@@ -306,7 +306,7 @@ fn star_cta_follows_a_passing_run_on_stderr() {
 }
 
 const EXTENSION_SENTENCE: &str =
-    "In your editor: the kv-cli extension for VS Code and Cursor shows findings as you save.";
+    "In your editor: the Kovallent extension for VS Code and Cursor shows findings as you save.";
 const EXTENSION_MARKETPLACE: &str =
     "https://marketplace.visualstudio.com/items?itemName=kovallent.kv-cli-vscode";
 const EXTENSION_OPEN_VSX: &str = "https://open-vsx.org/extension/kovallent/kv-cli-vscode";
@@ -321,7 +321,7 @@ fn init_mentions_the_editor_extension_once() {
     assert_eq!(stdout.matches(EXTENSION_SENTENCE).count(), 1, "{stdout}");
     assert_eq!(stdout.matches(EXTENSION_MARKETPLACE).count(), 1, "{stdout}");
     assert_eq!(stdout.matches("kv-cli-vscode").count(), 1, "{stdout}");
-    let next = stdout.find("Next: kv-cli audit").expect("the Next line");
+    let next = stdout.find("Next: kov audit").expect("the Next line");
     assert!(stdout.find(EXTENSION_SENTENCE).unwrap() > next, "{stdout}");
     assert!(
         stdout.ends_with(&format!(
@@ -342,7 +342,7 @@ fn help_lists_the_editor_extension() {
         let help = String::from_utf8_lossy(&out.stdout);
         assert!(
             help.contains(
-                "In your editor: the kv-cli extension for VS Code and Cursor runs these checks on save."
+                "In your editor: the Kovallent extension for VS Code and Cursor runs these checks on save."
             ),
             "{help}"
         );
@@ -366,7 +366,7 @@ fn help_lists_the_editor_extension() {
 
 /// Everything that runs in CI logs and pre-commit - every other command, in
 /// every format, passing or failing - stays free of the extension, on both
-/// streams. So does `kv-cli mcp`.
+/// streams. So does `kov mcp`.
 #[test]
 fn the_editor_extension_is_mentioned_nowhere_else() {
     let dir = tempdir("no-extension");
@@ -561,7 +561,7 @@ fn fix_lists_yaml_credentials_as_manual_items() {
         .args(["fix", "profiles.yml", "--no-color"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         stdout.contains("manual:") && stdout.contains("profiles.yml:2"),
@@ -589,7 +589,7 @@ fn a_run_that_scans_no_files_is_a_tool_error() {
             .args(args)
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(
             out.stdout.is_empty(),
@@ -610,7 +610,7 @@ fn a_run_that_scans_no_files_is_a_tool_error() {
             .args(["audit", "app.py", "--format", "json"])
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         (out.status.code(), ())
     };
     assert_eq!(code, Some(0));
@@ -623,7 +623,7 @@ fn fix_stdout(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     assert_eq!(out.status.code(), Some(0));
     String::from_utf8_lossy(&out.stdout).to_string()
 }
@@ -661,7 +661,7 @@ fn no_star_line_after_a_credential_warning() {
             .args(["fix", file, "--no-color", "--no-backup"])
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         assert_eq!(out.status.code(), Some(0));
         String::from_utf8_lossy(&out.stderr).to_string()
     };
@@ -756,7 +756,7 @@ fn config_files_and_notebooks_are_scanned_by_default() {
         .args(["fix", ".", "--no-color"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(stdout.matches("manual:").count(), 5, "{stdout}");
     assert!(stdout.contains("credential in notebook"), "{stdout}");
@@ -789,7 +789,7 @@ fn text_audit(dir: &Path, args: &[&str]) -> (Option<i32>, String) {
         .arg("--no-color")
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).to_string(),
@@ -878,7 +878,7 @@ fn the_contract_is_found_from_a_subdirectory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Regression: a file named at the top level (`kv-cli audit app.py`, which
+/// Regression: a file named at the top level (`kov audit app.py`, which
 /// is how pre-commit names files) starts discovery from the empty path, and
 /// the subdirectory fix made that find no contract at all - so the project's
 /// rules, exclusions and drift pin were silently replaced by the defaults.
@@ -895,7 +895,7 @@ fn the_contract_applies_to_files_named_at_the_top_level() {
         .args(["audit", "load.py", "--format", "json"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     common::check_payload(&payload);
     assert_eq!(
@@ -931,7 +931,7 @@ fn scan_exclude_applies_to_named_files() {
             .arg("--no-color")
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         (
             out.status.code(),
             String::from_utf8_lossy(&out.stdout).to_string(),
@@ -947,7 +947,7 @@ fn scan_exclude_applies_to_named_files() {
     let (code, stdout) = run(&["audit", "tests/fixtures/sample.json"]);
     assert_eq!(code, Some(0), "only an excluded file was named: {stdout}");
 
-    // `scan.include` is still not required of a named file kv-cli reads.
+    // `scan.include` is still not required of a named file kov reads.
     write(
         &dir,
         ".kovallent.yaml",
@@ -960,13 +960,13 @@ fn scan_exclude_applies_to_named_files() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Only a `.py` file is ever parsed as Python. A named file kv-cli has no
+/// Only a `.py` file is ever parsed as Python. A named file kov has no
 /// reader for is listed in `run.files` as `skipped`, with reason
 /// `not_analysed` and a detail naming why: a warning, never clean, never an
 /// error, and it does not gate even under `--strict`. 0.14.0 read these as
 /// Python, so this `.txt` reported KV002 and a `.sql` a false syntax error.
 #[test]
-fn a_named_file_kv_cli_has_no_reader_for_is_not_analysed() {
+fn a_named_file_kov_has_no_reader_for_is_not_analysed() {
     let dir = tempdir("not-analysed");
     // Each would yield KV002 if it were parsed as Python.
     let secret = "API_TOKEN = \"s3cr3t-production-pw\"\n";
@@ -977,10 +977,10 @@ fn a_named_file_kv_cli_has_no_reader_for_is_not_analysed() {
     let expected = [
         (
             "Procfile",
-            "kv-cli has no reader for files without an extension",
+            "kov has no reader for files without an extension",
         ),
-        ("notes.txt", "kv-cli has no reader for .txt files"),
-        ("stubs.pyi", "kv-cli has no reader for .pyi files"),
+        ("notes.txt", "kov has no reader for .txt files"),
+        ("stubs.pyi", "kov has no reader for .pyi files"),
     ];
     let schema_out = Command::new(bin()).arg("schema").output().unwrap();
     let schema: serde_json::Value = serde_json::from_slice(&schema_out.stdout).unwrap();
@@ -1060,7 +1060,7 @@ fn a_named_file_kv_cli_has_no_reader_for_is_not_analysed() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("kv-cli has no reader for .txt files"),
+        stdout.contains("kov has no reader for .txt files"),
         "{stdout}"
     );
     assert!(
@@ -1093,10 +1093,10 @@ fn a_named_file_kv_cli_has_no_reader_for_is_not_analysed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `fix` never rewrites a file kv-cli has no reader for. 0.14.0 parsed a
+/// `fix` never rewrites a file kov has no reader for. 0.14.0 parsed a
 /// named `.txt` as Python and moved its "credential" to `os.environ`.
 #[test]
-fn fix_never_rewrites_a_file_kv_cli_has_no_reader_for() {
+fn fix_never_rewrites_a_file_kov_has_no_reader_for() {
     let dir = tempdir("fix-not-analysed");
     let text = "API_TOKEN = \"s3cr3t-production-pw\"\n";
     write(&dir, "notes.txt", text);
@@ -1108,7 +1108,7 @@ fn fix_never_rewrites_a_file_kv_cli_has_no_reader_for() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{stdout}");
     assert!(
-        stdout.contains("not analysed: notes.txt (kv-cli has no reader for .txt files)"),
+        stdout.contains("not analysed: notes.txt (kov has no reader for .txt files)"),
         "{stdout}"
     );
     assert!(stdout.contains("OK nothing to fix"), "{stdout}");
@@ -1131,7 +1131,7 @@ fn a_file_named_twice_is_audited_once() {
         .args(["audit", "a.py", "b.py", "./a.py", ".", "--format", "json"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     common::check_payload(&payload);
     assert_eq!(payload["run"]["files_scanned"], 2, "{payload:#}");
@@ -1177,7 +1177,7 @@ fn strict_labels_warnings_as_warnings_and_reports_the_gate() {
 /// The README states what the bundled samples produce. Those numbers drifted
 /// once already (it said 13/6 for a run that gave 17/17), so they are checked
 /// against the real output, under the contract the README's walkthrough
-/// creates: a fresh `kv-cli init`.
+/// creates: a fresh `kov init`.
 #[test]
 fn the_readme_sample_counts_are_true() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -1186,7 +1186,7 @@ fn the_readme_sample_counts_are_true() {
         .args(["init", "--path"])
         .arg(&contract_dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     assert!(init.status.success());
     let contract = contract_dir.join(".kovallent.yaml");
 
@@ -1196,7 +1196,7 @@ fn the_readme_sample_counts_are_true() {
             .arg(&contract)
             .current_dir(repo)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         let payload = serde_json::from_slice(&out.stdout).expect("JSON payload");
         common::check_payload(&payload);
         payload
@@ -1208,7 +1208,7 @@ fn the_readme_sample_counts_are_true() {
         )
     };
 
-    // `./kv-cli audit --strict samples/        # FAIL 31 errors, 25 warnings`
+    // `./kov audit --strict samples/        # FAIL 31 errors, 25 warnings`
     let readme = std::fs::read_to_string(repo.join("README.md")).unwrap();
     let line = readme
         .lines()
@@ -1249,7 +1249,7 @@ fn kv(dir: &Path, args: &[&str]) -> (Option<i32>, String) {
         .arg("--no-color")
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).to_string(),
@@ -1446,7 +1446,7 @@ fn a_run_with_a_skip_validates_against_the_schema() {
     let schema_out = Command::new(bin())
         .arg("schema")
         .output()
-        .expect("kv-cli schema runs");
+        .expect("kov schema runs");
     let schema: serde_json::Value = serde_json::from_slice(&schema_out.stdout).unwrap();
     let validator = jsonschema::validator_for(&schema).expect("schema compiles");
     let errors: Vec<String> = validator
@@ -1505,7 +1505,7 @@ fn embedded_rule_pages_have_no_carriage_returns() {
         let out = Command::new(bin())
             .args(["explain", code])
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         assert_eq!(
             out.status.code(),
             Some(0),
@@ -1527,12 +1527,12 @@ fn findings_point_to_explain() {
     write(&dir, "app.py", "DB_PASSWORD = \"hunter2hunter2\"\n");
     let (code, stdout, _) = audit_streams(&dir, &["audit", ".", "--no-color"]);
     assert_eq!(code, Some(1));
-    assert!(stdout.contains("run `kv-cli explain KV002`"), "{stdout}");
+    assert!(stdout.contains("run `kov explain KV002`"), "{stdout}");
 
     write(&dir, "app.py", "x = 1\n");
     let (code, stdout, _) = audit_streams(&dir, &["audit", ".", "--no-color"]);
     assert_eq!(code, Some(0));
-    assert!(!stdout.contains("kv-cli explain"), "{stdout}");
+    assert!(!stdout.contains("kov explain"), "{stdout}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1547,13 +1547,13 @@ fn readme_snippets_pin_this_release() {
     for (what, prefix) in [
         ("pre-commit rev", "rev: v"),
         ("Actions KV_VERSION", "KV_VERSION: v"),
-        ("GitHub Action uses", "kovallent/kv-cli@v"),
+        ("GitHub Action uses", "kovallent/kovallent@v"),
         ("cargo install --tag", "--tag v"),
     ] {
         let pins: Vec<&str> = readme
             .match_indices(prefix)
             // Another project's hooks, such as Ruff's, pin that project's own
-            // release: only a `rev` under one of kv-cli's repositories must
+            // release: only a `rev` under one of kov's repositories must
             // name this one.
             .filter(|(i, _)| {
                 prefix != "rev: v"
@@ -1600,7 +1600,7 @@ fn server_json_matches_this_release() {
 }
 
 /// Every preset in docs/standards/ - each ```yaml block that starts with
-/// `version: 1` - is a contract kv-cli accepts, uses only keys from
+/// `version: 1` - is a contract kov accepts, uses only keys from
 /// schema/contract.v1.json, and has the fingerprint its page states. A
 /// preset that rots, or a fingerprint that changes, fails here first.
 #[test]
@@ -1682,7 +1682,7 @@ fn standards_workflows_pin_this_release() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
     let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
     for (file, prefix) in [
-        ("kovallent.yml", "uses: kovallent/kv-cli@"),
+        ("kovallent.yml", "uses: kovallent/kovallent@"),
         ("pre-commit-config.yaml", "rev: "),
     ] {
         let text =
@@ -1749,7 +1749,7 @@ fn documentation_links_resolve() {
 
 /// The workflow `docs/ci.md` documents, exactly as kovallent/gate-test ran it
 /// (a2f6b46, `id-token: write` uncommented), failed its own gate with KV002 on
-/// `id-token`. Audited both ways a repository runs kv-cli: the Action's
+/// `id-token`. Audited both ways a repository runs kov: the Action's
 /// `audit .`, and pre-commit naming the file - where, with no contract, the
 /// project root is `.github/workflows` itself and the path is `kovallent.yml`.
 #[test]
@@ -1790,7 +1790,7 @@ fn the_documented_workflow_passes_its_own_gate() {
         ])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let named: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON payload");
     common::check_payload(&named);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1803,7 +1803,7 @@ fn payload_schema_errors(payload: &serde_json::Value) -> Vec<String> {
     let out = Command::new(bin())
         .arg("schema")
         .output()
-        .expect("kv-cli schema runs");
+        .expect("kov schema runs");
     let schema: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let validator = jsonschema::validator_for(&schema).expect("schema compiles");
     validator
@@ -1824,7 +1824,7 @@ fn kv001_findings_say_whether_they_are_report_only() {
         .args(["audit", "samples/", "--format", "json"])
         .current_dir(repo)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON payload");
     common::check_payload(&payload);
     let findings = payload["findings"].as_array().unwrap();
@@ -1885,7 +1885,7 @@ fn samples_json(extra: &[&str]) -> serde_json::Value {
         .args(extra)
         .current_dir(repo)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON payload");
     common::check_payload(&payload);
     payload
@@ -2051,7 +2051,7 @@ fn a_clean_run_adds_only_the_summary_line() {
     assert_eq!(code, Some(0));
     assert_eq!(
         stdout,
-        "kv-cli audit  built-in defaults (run `kv-cli init`)  1 file\n\
+        "kov audit  built-in defaults (run `kov init`)  1 file\n\
          \x20 · contract a6edcff00199c1cf\n\
          \x20 · functions: 1 in scope, 0 framework-exempt, 0 user-exempt, 0 out of scope\n\
          \n\
@@ -2126,8 +2126,8 @@ fn show_clean_on_samples_is_golden() {
         \x20 · files: 11 failing, 7 warning-only, 8 clean, 0 skipped\n\
         \x20 · suppressed: 1 (KV002 1)\n\
         FAIL 31 errors, 25 warnings\n\
-        run `kv-cli fix` to apply the standard fixes\n\
-        run `kv-cli explain KV001` for what a rule checks and how to fix it\n";
+        run `kov fix` to apply the standard fixes\n\
+        run `kov explain KV001` for what a rule checks and how to fix it\n";
     assert!(stdout.ends_with(golden), "{stdout}");
     assert!(!stdout.contains("compliant  "), "{stdout}");
 
@@ -2141,14 +2141,14 @@ fn show_clean_on_samples_is_golden() {
 
 // --- SARIF output -----------------------------------------------------------
 
-/// Run kv-cli from the repository root; returns the exit code and stdout.
+/// Run kov from the repository root; returns the exit code and stdout.
 fn repo_run(args: &[&str]) -> (Option<i32>, String) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(bin())
         .args(args)
         .current_dir(repo)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     (
         out.status.code(),
         String::from_utf8(out.stdout).expect("UTF-8 stdout"),
@@ -2187,11 +2187,11 @@ fn sarif_on_samples_validates_against_the_schema() {
     assert_eq!(log["version"], "2.1.0");
     let run = &log["runs"][0];
     let driver = &run["tool"]["driver"];
-    assert_eq!(driver["name"], "kv-cli");
+    assert_eq!(driver["name"], "kov");
     assert_eq!(driver["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(
         driver["informationUri"],
-        "https://github.com/kovallent/kv-cli"
+        "https://github.com/kovallent/kovallent"
     );
     assert_eq!(run["properties"]["scope"], payload["run"]["scope"]);
     assert_eq!(
@@ -2208,7 +2208,7 @@ fn sarif_on_samples_validates_against_the_schema() {
     );
 }
 
-/// Each rule is described with the text `kv-cli explain` prints, no new
+/// Each rule is described with the text `kov explain` prints, no new
 /// wording, and within the 1,024 characters GitHub allows for descriptions.
 #[test]
 fn sarif_rules_use_the_explain_text() {
@@ -2371,7 +2371,7 @@ fn a_drift_run_exits_3_with_valid_sarif() {
     assert!(!log["runs"][0]["results"].as_array().unwrap().is_empty());
 }
 
-/// A file kv-cli could not fully analyse is a notification, never silence.
+/// A file kov could not fully analyse is a notification, never silence.
 #[test]
 fn a_skipped_file_is_a_sarif_notification() {
     let dir = tempdir("sarif-skip");
@@ -2380,7 +2380,7 @@ fn a_skipped_file_is_a_sarif_notification() {
         .args(["audit", ".", "--format", "sarif"])
         .current_dir(&dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(
         out.status.code(),
@@ -2412,10 +2412,10 @@ fn repo_file(path: &str) -> String {
         .unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// `templates/kv-cli.yml` as GitLab reads it: the `spec` header, then the job.
+/// `templates/kovallent.yml` as GitLab reads it: the `spec` header, then the job.
 fn gitlab_component() -> (serde_yaml::Value, serde_yaml::Value) {
     use serde::Deserialize;
-    let text = repo_file("templates/kv-cli.yml");
+    let text = repo_file("templates/kovallent.yml");
     let docs: Vec<serde_yaml::Value> = serde_yaml::Deserializer::from_str(&text)
         .map(|doc| serde_yaml::Value::deserialize(doc).unwrap())
         .collect();
@@ -2436,11 +2436,11 @@ fn ci_wrappers_run_the_same_script() {
     let script = repo_file("orb/src/scripts/audit.sh");
 
     let (_, body) = gitlab_component();
-    let steps = body["kv-cli-audit"]["script"].as_sequence().unwrap();
+    let steps = body["kov-audit"]["script"].as_sequence().unwrap();
     assert_eq!(
         steps.last().and_then(|s| s.as_str()),
         Some(script.as_str()),
-        "the script in templates/kv-cli.yml differs from orb/src/scripts/audit.sh"
+        "the script in templates/kovallent.yml differs from orb/src/scripts/audit.sh"
     );
 
     let command = orb_part("commands/audit.yml");
@@ -2502,7 +2502,7 @@ fn ci_wrappers_take_the_actions_inputs_and_pin_this_release() {
     };
     let (header, _) = gitlab_component();
     let wrappers = [
-        ("templates/kv-cli.yml", header["spec"]["inputs"].clone()),
+        ("templates/kovallent.yml", header["spec"]["inputs"].clone()),
         (
             "orb command",
             orb_part("commands/audit.yml")["parameters"].clone(),
@@ -2542,30 +2542,30 @@ fn ci_wrappers_take_the_actions_inputs_and_pin_this_release() {
     // The orb example and docs/ci.md pin this release, and nothing else.
     let example = orb_part("examples/gate.yml");
     assert_eq!(
-        example["usage"]["orbs"]["kv-cli"].as_str(),
-        Some(format!("kovallent/kv-cli@{version}").as_str())
+        example["usage"]["orbs"]["kov"].as_str(),
+        Some(format!("kovallent/kovallent@{version}").as_str())
     );
     let docs = repo_file("docs/ci.md");
     let tag = format!("v{version}");
     for (what, pattern, want) in [
         (
             "GitLab component",
-            r"component: \S+/kovallent/kv-cli/kv-cli@(\S+)",
+            r"component: \S+/kovallent/kovallent/kovallent@(\S+)",
             version,
         ),
-        ("CircleCI orb", r"kv-cli: kovallent/kv-cli@(\S+)", version),
-        ("pipx spec", r"--spec kv-cli==(\S+)", version),
+        ("CircleCI orb", r"kov: kovallent/kovallent@(\S+)", version),
+        ("pipx spec", r"--spec kovallent==(\S+)", version),
         // The Action, by tag or by SHA with its tag in a comment, and the
         // `version` input that goes with a SHA. Older releases named on
         // purpose ("available from `v0.7.1`") are prose, not these forms.
         (
             "GitHub Action",
-            r"uses: kovallent/kv-cli@(v[0-9][^\s`]*)",
+            r"uses: kovallent/kovallent@(v[0-9][^\s`]*)",
             &tag,
         ),
         (
             "Action SHA comment",
-            r"kovallent/kv-cli@<full commit SHA> # (\S+)",
+            r"kovallent/kovallent@<full commit SHA> # (\S+)",
             &tag,
         ),
         ("Action version input", r"(?m)^\s+version: (v\S+)$", &tag),
@@ -2598,14 +2598,14 @@ fn wrapper_asset() -> String {
         ("Linux", "aarch64" | "arm64") => "aarch64-unknown-linux-gnu",
         ("Darwin", "x86_64") => "x86_64-apple-darwin",
         ("Darwin", "arm64") => "aarch64-apple-darwin",
-        other => panic!("no kv-cli release asset for {other:?}"),
+        other => panic!("no kov release asset for {other:?}"),
     };
-    format!("kv-cli-{target}.tar.gz")
+    format!("kovallent-{target}.tar.gz")
 }
 
 /// The wrapper script installs only what the release's SHA256SUMS vouches
-/// for, and exits with kv-cli's exit code. It runs offline against a fake
-/// release holding this build of kv-cli: `curl` is a stand-in on PATH that
+/// for, and exits with kov's exit code. It runs offline against a fake
+/// release holding this build of kov: `curl` is a stand-in on PATH that
 /// serves files from the release directory and logs every URL it is given.
 #[cfg(unix)]
 #[test]
@@ -2622,10 +2622,10 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
     }
 
     let asset = wrapper_asset();
-    std::fs::copy(bin(), pkg.join("kv-cli")).unwrap();
+    std::fs::copy(bin(), pkg.join("kov")).unwrap();
     let tar = Command::new("sh")
         .arg("-c")
-        .arg(r#"tar -cf - -C "$1" kv-cli | gzip -1 > "$2""#)
+        .arg(r#"tar -cf - -C "$1" kov | gzip -1 > "$2""#)
         .args(["sh", pkg.to_str().unwrap()])
         .arg(release.join(&asset))
         .status()
@@ -2658,7 +2658,7 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
     .unwrap();
 
     let path = format!("{}:{}", stub.display(), std::env::var("PATH").unwrap());
-    let sarif = dir.join("kv-cli.sarif");
+    let sarif = dir.join("kov.sarif");
     let run = |vars: &[(&str, &str)]| {
         let _ = std::fs::remove_file(&sarif);
         let _ = std::fs::remove_file(release.join("requests.log"));
@@ -2685,7 +2685,7 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
     };
     let contract = [("KV_EXPECT_CONTRACT", "a6edcff00199c1cf")];
 
-    // A good release: kv-cli's own exit code comes through, with its log.
+    // A good release: kov's own exit code comes through, with its log.
     sums(&format!("{sum}  {asset}\n"));
     let (code, stdout, stderr, requests) = run(&[contract[0], ("KV_PATHS", "samples/")]);
     assert_eq!(code, Some(1), "samples/ has findings\n{stdout}\n{stderr}");
@@ -2694,13 +2694,44 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
         "{stdout}"
     );
     let base = concat!(
-        "https://github.com/kovallent/kv-cli/releases/download/v",
+        "https://github.com/kovallent/kovallent/releases/download/v",
         env!("CARGO_PKG_VERSION")
     );
-    assert_eq!(requests, format!("{base}/{asset}\n{base}/SHA256SUMS\n"));
+    assert_eq!(requests, format!("{base}/SHA256SUMS\n{base}/{asset}\n"));
     let log: serde_json::Value = serde_json::from_slice(&std::fs::read(&sarif).unwrap()).unwrap();
     assert_eq!(log["version"], "2.1.0");
     assert!(!log["runs"][0]["results"].as_array().unwrap().is_empty());
+
+    // A release from before the rename (ADR 0008): its SHA256SUMS lists only
+    // kv-cli-<target>.tar.gz, holding a binary named kv-cli. The wrapper
+    // installs that one instead.
+    let legacy = asset.replacen("kovallent-", "kv-cli-", 1);
+    std::fs::copy(bin(), pkg.join("kv-cli")).unwrap();
+    let tar = Command::new("sh")
+        .arg("-c")
+        .arg(r#"tar -cf - -C "$1" kv-cli | gzip -1 > "$2""#)
+        .args(["sh", pkg.to_str().unwrap()])
+        .arg(release.join(&legacy))
+        .status()
+        .unwrap();
+    assert!(tar.success());
+    let legacy_sum = Sha256::digest(std::fs::read(release.join(&legacy)).unwrap())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    sums(&format!("{legacy_sum}  {legacy}\n"));
+    let (code, stdout, stderr, requests) = run(&[contract[0], ("KV_PATHS", "samples/")]);
+    assert_eq!(
+        code,
+        Some(1),
+        "a legacy release still gates\n{stdout}\n{stderr}"
+    );
+    assert!(
+        stdout.contains(&format!("Verified {legacy} against SHA256SUMS")),
+        "{stdout}"
+    );
+    assert_eq!(requests, format!("{base}/SHA256SUMS\n{base}/{legacy}\n"));
+    sums(&format!("{sum}  {asset}\n"));
 
     let (code, ..) = run(&[contract[0], ("KV_PATHS", "samples/compliant.py")]);
     assert_eq!(code, Some(0));
@@ -2811,7 +2842,7 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
     assert!(stdout.contains("(contract-drift)"), "{stdout}");
     let _ = std::fs::remove_dir_all(&project);
 
-    // SHA256SUMS that does not vouch for the download: exit 2, and kv-cli
+    // SHA256SUMS that does not vouch for the download: exit 2, and kov
     // never runs, so no log is written.
     let wrong = format!("{:0>64}", "1");
     for (case, text, says) in [
@@ -2822,7 +2853,7 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
         ),
         (
             "no entry",
-            format!("{sum}  kv-cli-other.tar.gz\n"),
+            format!("{sum}  kovallent-other.tar.gz\n"),
             "has 0 entries",
         ),
         (
@@ -2837,9 +2868,9 @@ fn ci_wrapper_script_verifies_sha256sums_and_passes_the_exit_code() {
         assert!(stderr.contains(says), "{case}: {stderr}");
         assert!(
             !stdout.contains("Installed"),
-            "{case}: kv-cli was installed\n{stdout}"
+            "{case}: kov was installed\n{stdout}"
         );
-        assert!(!sarif.exists(), "{case}: kv-cli ran");
+        assert!(!sarif.exists(), "{case}: kov ran");
     }
 
     // A typo in `strict` fails before anything is downloaded.
@@ -3227,7 +3258,7 @@ fn set2_sendgrid_key() -> String {
     )
 }
 
-/// Golden: a fresh `kv-cli init` writes `detectors: 2` and says so, with the
+/// Golden: a fresh `kov init` writes `detectors: 2` and says so, with the
 /// fingerprint to pin. The written file is compared byte for byte apart
 /// from the release in its schema URL; `KV_GOLDEN_BLESS=1` rewrites both
 /// goldens after an intended change.
@@ -3239,12 +3270,12 @@ fn a_fresh_init_writes_detector_set_2_and_is_golden() {
         .arg(&dir)
         .env("NO_COLOR", "1")
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     assert!(out.status.success());
     let written = std::fs::read_to_string(dir.join(".kovallent.yaml")).unwrap();
     assert!(written.contains("\n  detectors: 2\n"), "{written}");
     let version = env!("CARGO_PKG_VERSION");
-    let written = written.replace(&format!("/kv-cli/v{version}/"), "/kv-cli/vVERSION/");
+    let written = written.replace(&format!("/kovallent/v{version}/"), "/kovallent/vVERSION/");
     let stdout = String::from_utf8(out.stdout).unwrap().replace(
         &dir.join(".kovallent.yaml").display().to_string(),
         "<dir>/.kovallent.yaml",
@@ -3294,7 +3325,7 @@ fn an_unknown_detector_set_is_a_contract_error_naming_its_line() {
             .env("NO_COLOR", "1")
             .current_dir(&dir)
             .output()
-            .expect("kv-cli runs");
+            .expect("kov runs");
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let text = format!(
             "{}{}",
@@ -3431,7 +3462,7 @@ fn baseline_project(tag: &str, jobs: &str) -> PathBuf {
     dir
 }
 
-/// `kv-cli baseline write` in `dir`; returns the fingerprint it printed.
+/// `kov baseline write` in `dir`; returns the fingerprint it printed.
 fn write_baseline(dir: &Path) -> String {
     let (code, stdout) = kv(dir, &["baseline", "write"]);
     assert_eq!(code, Some(0), "{stdout}");
@@ -3890,7 +3921,7 @@ fn changed_since_audits_only_the_changed_files() {
         let out = Command::new("git")
             .args([
                 "-c",
-                "user.name=kv-cli test",
+                "user.name=kov test",
                 "-c",
                 "user.email=test@example.invalid",
                 "-c",
@@ -4127,12 +4158,12 @@ fn the_action_passes_the_baseline_and_names_the_drift() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("::error title=kv-cli baseline drift::Baseline drift: .kovallent-baseline.json no longer matches the pinned fingerprint."),
+        stdout.contains("::error title=kov baseline drift::Baseline drift: .kovallent-baseline.json no longer matches the pinned fingerprint."),
         "{stdout}"
     );
     let summary = summarize(repo, &runner, &report, "3");
     assert!(
-        summary.starts_with("## kv-cli: ❌ Baseline drift (exit 3)\n"),
+        summary.starts_with("## kov: ❌ Baseline drift (exit 3)\n"),
         "{summary}"
     );
     assert!(
@@ -4151,12 +4182,12 @@ fn the_action_passes_the_baseline_and_names_the_drift() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("::error title=kv-cli contract drift::Contract drift: .kovallent.yaml no longer matches the pinned fingerprint."),
+        stdout.contains("::error title=kov contract drift::Contract drift: .kovallent.yaml no longer matches the pinned fingerprint."),
         "{stdout}"
     );
     let summary = summarize(repo, &runner, &report, "3");
     assert!(
-        summary.starts_with("## kv-cli: ❌ Contract drift (exit 3)\n"),
+        summary.starts_with("## kov: ❌ Contract drift (exit 3)\n"),
         "{summary}"
     );
     assert!(

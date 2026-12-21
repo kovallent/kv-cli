@@ -3,7 +3,7 @@
 # session.sh, holding each result long enough for storyboard-v2.json's zooms
 # and captions. record-v2.sh runs it inside asciinema, in a scratch copy of
 # project/: each command is typed out, then run for real, so every line of
-# output is kv-cli's own.
+# output is kov's own.
 set -u
 
 PROMPT=$'\e[1;34macme-pipelines\e[0m \e[2m$\e[0m '
@@ -36,15 +36,15 @@ scene() {
 
 scene
 sleep 2.8
-run "kv-cli init" 7
+run "kov init" 7
 run "cat jobs/load_orders.py" 6.5
 scene
-run "kv-cli audit" 10.5
+run "kov audit" 10.5
 scene
-run "kv-cli fix" 7.5
+run "kov fix" 7.5
 scene
 run "git diff" 4.5
 scene
-run "kv-cli audit" 4.5
+run "kov audit" 4.5
 printf '%s' "$PROMPT"
 sleep 4

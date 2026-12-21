@@ -49,7 +49,7 @@ pub enum FindingKind {
 }
 
 /// What a KV002 finding flagged, kept so that anything built from a scanned
-/// file can be scrubbed of it before it leaves kv-cli - the MCP server's fix
+/// file can be scrubbed of it before it leaves kov - the MCP server's fix
 /// previews above all (ADR 0006, decision 4).
 ///
 /// Never serialized, and its `Debug` output is redacted, so a finding printed
@@ -220,8 +220,8 @@ pub fn finding_fingerprint(path: &str, code: &str, symbol: &str, subject: &str) 
 
 /// Repository-relative, forward-slashed form of `file`.
 ///
-/// `resolve_targets` preserves the caller's form, so `kv-cli audit .` and
-/// `kv-cli audit jobs` otherwise yield different strings for the same file -
+/// `resolve_targets` preserves the caller's form, so `kov audit .` and
+/// `kov audit jobs` otherwise yield different strings for the same file -
 /// and a fingerprint built on that is not stable across invocations, let alone
 /// between a laptop and CI.
 pub fn normalize_path(base: &Path, file: &Path) -> String {
@@ -380,7 +380,7 @@ impl Engine {
     ///
     /// `scan.include` and `scan.exclude` are matched against each path
     /// relative to `project`, so a contract selects the same files whichever
-    /// folder is scanned: `kv-cli audit src` and `kv-cli audit .` agree on
+    /// folder is scanned: `kov audit src` and `kov audit .` agree on
     /// what `src/**/*.py` means. They used to be matched relative to the
     /// scanned folder, so `audit src` found nothing for `src/**/*.py`. A folder
     /// outside the project has no project-relative path and is matched
@@ -2101,7 +2101,7 @@ mod tests {
     }
 
     /// The same file reached through different invocation forms must produce
-    /// one identity: `kv-cli audit .` and `kv-cli audit jobs` otherwise yield
+    /// one identity: `kov audit .` and `kov audit jobs` otherwise yield
     /// different path strings for the same file.
     #[test]
     fn fingerprint_is_invariant_across_invocation_forms() {

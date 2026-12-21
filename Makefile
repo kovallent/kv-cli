@@ -1,7 +1,7 @@
 # Requires a C compiler (cc) to build the tree-sitter Python grammar:
 # Xcode Command Line Tools on macOS, build-essential or equivalent on Linux.
 
-BIN         := kv-cli
+BIN         := kov
 CARGO       ?= cargo
 TARGET_DIR  ?= target
 RELEASE_BIN := $(TARGET_DIR)/release/$(BIN)
@@ -49,7 +49,7 @@ bench: ## Timing report: release build, large generated files and the full edge 
 
 .PHONY: demo
 demo: release ## Audit the bundled sample project (expected to fail)
-	@echo "--- kv-cli audit samples/ ---"
+	@echo "--- kov audit samples/ ---"
 	@./$(RELEASE_BIN) audit samples/ || echo "exit code: $$? (expected 1)"
 
 .PHONY: demo-gif

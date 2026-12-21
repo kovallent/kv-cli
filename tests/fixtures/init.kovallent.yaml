@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/kovallent/kv-cli/vVERSION/schema/contract.v1.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kovallent/kovallent/vVERSION/schema/contract.v1.json
 # .kovallent.yaml - Kovallent parameter contract
-# Checked by `kv-cli audit`; repaired by `kv-cli fix`.
+# Checked by `kov audit`; repaired by `kov fix`.
 version: 1
 
 # Which files participate in the audit.
@@ -36,7 +36,7 @@ scan:
     - "**/.kovallent.yaml"
 
 # Every in-scope function must declare these parameters.
-# `annotation` and `default` are the text `kv-cli fix` inserts.
+# `annotation` and `default` are the text `kov fix` inserts.
 parameters:
   - name: target_environment
     annotation: str
@@ -168,7 +168,7 @@ secrets:
 # owns (never given contract parameters), credential shapes, and infrastructure
 # identifiers - all scoped to files where the framework is actually used.
 # Available: dbt, polars, flink, databricks, snowpark, airflow.
-# Run `kv-cli frameworks`.
+# Run `kov frameworks`.
 frameworks:
   # "auto" detects each framework per file from its imports. Naming frameworks
   # explicitly applies them to every scanned file instead.
@@ -260,7 +260,7 @@ sql:
   # Also report two-part schema.table names written as literals.
   two_part_names: false
 
-# Behaviour of `kv-cli fix`.
+# Behaviour of `kov fix`.
 fix:
   insert_missing_parameters: true
   externalize_secrets: true

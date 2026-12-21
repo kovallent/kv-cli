@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run `kv-cli audit --format json` and record its exit code. This step itself
+# Run `kov audit --format json` and record its exit code. This step itself
 # always succeeds so the annotation, summary and upload steps run; the final
 # step of the Action exits with the recorded code, unchanged.
 #
@@ -8,7 +8,7 @@
 # Out: exit-code, verdict, report, workdir, first-path in GITHUB_OUTPUT
 set -euo pipefail
 
-out="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kv-cli-report.XXXXXX")"
+out="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kov-report.XXXXXX")"
 out="$(cd "$out" && pwd -P)" # Git Bash on Windows: /d/a/_temp/... rather than D:\a\_temp\...
 report="$out/report.json"
 : > "$report"
@@ -36,17 +36,17 @@ case "${INPUT_STRICT:-}" in
   false) strict=() ;;
   *)
     # A typo must not quietly weaken the gate: treat it as a tool error.
-    echo "::error title=kv-cli::the 'strict' input must be true or false, got '${INPUT_STRICT:-}'"
+    echo "::error title=kov::the 'strict' input must be true or false, got '${INPUT_STRICT:-}'"
     record 2 tool-error
     exit 0
     ;;
 esac
 
 # The baseline is optional. When it is set, expect-baseline is passed through
-# even when empty, so kv-cli exits 2 as it does for expect-contract, and new
+# even when empty, so kov exits 2 as it does for expect-contract, and new
 # suppressions always gate: a baselined gate has no way to turn that off
 # (ADR 0007). An expect-baseline without a baseline is passed through too, and
-# kv-cli refuses it.
+# kov refuses it.
 pin=()
 if [ -n "${INPUT_BASELINE:-}" ]; then
   pin=(--baseline "$INPUT_BASELINE" --expect-baseline "${INPUT_EXPECT_BASELINE-}" --fail-on-new-suppressions)
@@ -54,15 +54,15 @@ elif [ -n "${INPUT_EXPECT_BASELINE:-}" ]; then
   pin=(--expect-baseline "$INPUT_EXPECT_BASELINE")
 fi
 
-# expect-contract is passed through even when empty: kv-cli exits 2 on an
+# expect-contract is passed through even when empty: kov exits 2 on an
 # empty value, which is what a gate whose organization variable was never set
 # should do.
 # ${strict[@]+...} keeps an empty array safe under `set -u` in bash 3.2 (macOS).
 args=(audit --format json --expect-contract "${INPUT_EXPECT_CONTRACT-}" ${strict[@]+"${strict[@]}"} ${pin[@]+"${pin[@]}"} -- "${paths[@]}")
-echo "kv-cli ${args[*]}"
+echo "kov ${args[*]}"
 
 # Not piped: a pipe would report the exit code of its last command, not
-# kv-cli's. stdout is the JSON report; stderr stays in the log.
+# kov's. stdout is the JSON report; stderr stays in the log.
 set +e
 NO_COLOR=1 "$KV_BIN" "${args[@]}" > "$report"
 code=$?
@@ -85,13 +85,13 @@ case "$code" in
   3)
     if [ "$(drift_kind)" = baseline ]; then
       verdict=baseline-drift
-      echo "::error title=kv-cli baseline drift::Baseline drift: ${INPUT_BASELINE:-.kovallent-baseline.json} no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
+      echo "::error title=kov baseline drift::Baseline drift: ${INPUT_BASELINE:-.kovallent-baseline.json} no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
     else
       verdict=contract-drift
-      echo "::error title=kv-cli contract drift::Contract drift: .kovallent.yaml no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
+      echo "::error title=kov contract drift::Contract drift: .kovallent.yaml no longer matches the pinned fingerprint. This is not a code failure: it escalates to whoever owns the pins."
     fi
     ;;
   *) verdict=tool-error ;;
 esac
-echo "kv-cli exited $code ($verdict)."
+echo "kov exited $code ($verdict)."
 record "$code" "$verdict"

@@ -13,7 +13,7 @@
       "at": 0,
       "duration": 2.6,
       "card": {
-        "title": "kv-cli",
+        "title": "kov",
         "subtitle": "Local contract guardrails for Python data pipelines"
       },
       "caption": "It checks pipeline code against your repository's contract"
@@ -23,7 +23,7 @@
       "delay": 0.3,
       "duration": 2.8,
       "focus": ["created ./.kovallent.yaml", "required parameters"],
-      "caption": "kv-cli init writes the contract, .kovallent.yaml"
+      "caption": "kov init writes the contract, .kovallent.yaml"
     },
     {
       "duration": 2.8,
@@ -47,7 +47,7 @@
       "delay": 0.4,
       "duration": 3.0,
       "focus": ["error  KV002", "(<redacted>, 20 chars)"],
-      "caption": "kv-cli audit finds the credential, and never prints it"
+      "caption": "kov audit finds the credential, and never prints it"
     },
     {
       "duration": 3.0,
@@ -57,14 +57,14 @@
     {
       "duration": 2.6,
       "focus": ["FAIL 2 errors, 2 warnings"],
-      "caption": "Errors fail the gate: kv-cli exits 1"
+      "caption": "Errors fail the gate: kov exits 1"
     },
     {
       "after": "kvbak",
       "delay": 0.3,
       "duration": 3.2,
       "focus": ["added `target_environment`", "added `dry_run`", "now reads os.environ"],
-      "caption": "kv-cli fix adds both parameters and moves the password to os.environ"
+      "caption": "kov fix adds both parameters and moves the password to os.environ"
     },
     {
       "duration": 3.0,
@@ -89,11 +89,11 @@
       "delay": 0.7,
       "duration": 5.0,
       "card": {
-        "title": "kv-cli",
+        "title": "kov",
         "subtitle": "Local contract guardrails for Python data pipelines",
-        "command": "pip install kv-cli"
+        "command": "pip install kovallent"
       },
-      "caption": "github.com/kovallent/kv-cli"
+      "caption": "github.com/kovallent/kovallent"
     }
   ]
 }

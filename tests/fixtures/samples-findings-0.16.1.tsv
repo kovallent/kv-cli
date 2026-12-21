@@ -1,4 +1,4 @@
-# Every finding kv-cli 0.16.1 reports on `kv-cli audit --strict samples/`, as built from
+# Every finding kov 0.16.1 reports on `kov audit --strict samples/`, as built from
 # main at 879e323, before suppressions and baselines (ADR 0007). tests/cli.rs checks that
 # every row is still reported exactly: same line, severity and fingerprint. Never
 # regenerate this file to make a test pass: a changed row is a moved finding.

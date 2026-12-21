@@ -1,4 +1,4 @@
-"""Sample compliant module - `kv-cli audit` must report nothing here."""
+"""Sample compliant module - `kov audit` must report nothing here."""
 
 import os
 

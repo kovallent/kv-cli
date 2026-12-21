@@ -8,14 +8,14 @@ use std::process::Command;
 mod common;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_kv-cli")
+    env!("CARGO_BIN_EXE_kov")
 }
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// `kv-cli audit <args> --format json`, run from the repository root.
+/// `kov audit <args> --format json`, run from the repository root.
 fn audit_json(args: &[&str]) -> (Option<i32>, serde_json::Value) {
     let out = Command::new(bin())
         .arg("audit")
@@ -23,7 +23,7 @@ fn audit_json(args: &[&str]) -> (Option<i32>, serde_json::Value) {
         .args(["--format", "json"])
         .current_dir(repo())
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "stdout was not JSON: {e}\n{}\n{}",
@@ -207,14 +207,14 @@ fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
     dir
 }
 
-/// `kv-cli <args>` in `dir`: exit code, stdout.
+/// `kov <args>` in `dir`: exit code, stdout.
 fn run(dir: &Path, args: &[&str]) -> (Option<i32>, String) {
     let out = Command::new(bin())
         .args(args)
         .env("NO_COLOR", "1")
         .current_dir(dir)
         .output()
-        .expect("kv-cli runs");
+        .expect("kov runs");
     (
         out.status.code(),
         String::from_utf8(out.stdout).expect("UTF-8 stdout"),
@@ -1038,7 +1038,7 @@ fn golden(name: &str, actual: &str) {
     );
 }
 
-/// `kv-cli <args>` from the repository root, without colour.
+/// `kov <args>` from the repository root, without colour.
 fn repo_run(args: &[&str]) -> (Option<i32>, String) {
     run(repo(), args)
 }

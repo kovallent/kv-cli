@@ -28,7 +28,7 @@ pub struct FrameworkProfile {
     /// the profile means the behaviour does not depend on the user's contract
     /// happening to list the same decorator name.
     pub governed_decorators: &'static [&'static str],
-    /// May `kv-cli fix` insert parameters into functions this profile governs?
+    /// May `kov fix` insert parameters into functions this profile governs?
     /// False where the call sites live in user code and would need the value
     /// threaded through as well - inserting a default alone would leave the
     /// parameter silently reading `"dev"` in every environment.

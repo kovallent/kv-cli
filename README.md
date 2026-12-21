@@ -1,37 +1,39 @@
-# kv-cli
+# Kovallent
 
 **Agents audit Python data pipeline code over MCP.** Local contract guardrails for Python data pipelines. Airflow, dbt, Databricks, Snowpark, Flink, Polars.
 
-`kv-cli mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when kv-cli exits `0` in CI.
+`kov mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when kov exits `0` in CI.
 
-[![CI](https://github.com/kovallent/kv-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/kovallent/kv-cli/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/kovallent/kv-cli)](https://github.com/kovallent/kv-cli/releases/latest)
-[![PyPI](https://img.shields.io/pypi/v/kv-cli)](https://pypi.org/project/kv-cli/)
-[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.kovallent%252Fkv-cli%2Fversions%2Flatest&query=%24.server.version&prefix=v&label=MCP%20Registry)](https://registry.modelcontextprotocol.io/?q=io.github.kovallent%2Fkv-cli)
+[![CI](https://github.com/kovallent/kovallent/actions/workflows/ci.yml/badge.svg)](https://github.com/kovallent/kovallent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kovallent/kovallent)](https://github.com/kovallent/kovallent/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/kovallent)](https://pypi.org/project/kovallent/)
+[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.kovallent%252Fkovallent%2Fversions%2Flatest&query=%24.server.version&prefix=v&label=MCP%20Registry)](https://registry.modelcontextprotocol.io/?q=io.github.kovallent%2Fkov)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macos%20%7C%20windows-lightgrey)](https://github.com/kovallent/kv-cli/releases)
-[![Discussions](https://img.shields.io/badge/discussions-open-purple)](https://github.com/kovallent/kv-cli/discussions)
+[![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macos%20%7C%20windows-lightgrey)](https://github.com/kovallent/kovallent/releases)
+[![Discussions](https://img.shields.io/badge/discussions-open-purple)](https://github.com/kovallent/kovallent/discussions)
 
-![A captioned recording of a terminal session on a one-file project, zooming in on each result. kv-cli init writes the contract, .kovallent.yaml, and prints its fingerprint. The job hardcodes DB_PASSWORD and a production s3:// path, and run_load doesn't take target_environment. kv-cli audit fails with 2 errors and 2 warnings, showing the password redacted. kv-cli fix adds target_environment and dry_run, moves the password to os.environ and says to rotate it, git diff shows the change, and kv-cli audit passes with one warning left for the s3:// path.](docs/media/kv-cli-demo-v2.gif)
+![A captioned recording of a terminal session on a one-file project, zooming in on each result. kov init writes the contract, .kovallent.yaml, and prints its fingerprint. The job hardcodes DB_PASSWORD and a production s3:// path, and run_load doesn't take target_environment. kov audit fails with 2 errors and 2 warnings, showing the password redacted. kov fix adds target_environment and dry_run, moves the password to os.environ and says to rotate it, git diff shows the change, and kov audit passes with one warning left for the s3:// path.](docs/media/kv-cli-demo-v2.gif)
+
+> **kv-cli is now `kov`.** From 0.18.0 the package is `kovallent` and the command is `kov`. The rules, the contract file (`.kovallent.yaml`), every fingerprint, the JSON payload and the exit codes are unchanged. `pip install -U kv-cli` and `brew upgrade kv-cli` move you over, and a `kv-cli` command keeps working for now with a note on stderr. [Migrating from kv-cli](docs/migrating-from-kv-cli.md) lists every name that changed.
 
 ## Quickstart
 
 ```bash
-pip install kv-cli
-# or: pipx install kv-cli
-kv-cli audit
+pip install kovallent
+# or: pipx install kovallent
+kov audit
 ```
 
-`kv-cli audit` works with built-in defaults. Exit `0` means compliant and `1` means findings. `kv-cli init` writes `.kovallent.yaml` when you want to tune the rules. Homebrew, the release archives and a source build are under [Install](#install).
+`kov audit` works with built-in defaults. Exit `0` means compliant and `1` means findings. `kov init` writes `.kovallent.yaml` when you want to tune the rules. Homebrew, the release archives and a source build are under [Install](#install).
 
 ## Use with AI agents
 
-<!-- mcp-name: io.github.kovallent/kv-cli -->
+<!-- mcp-name: io.github.kovallent/kovallent -->
 
 In Claude Code:
 
 ```bash
-claude mcp add --transport stdio kv-cli -- kv-cli mcp
+claude mcp add --transport stdio kov -- kov mcp
 ```
 
 Cursor and Claude Code's `.mcp.json` use this shape:
@@ -39,9 +41,9 @@ Cursor and Claude Code's `.mcp.json` use this shape:
 ```json
 {
   "mcpServers": {
-    "kv-cli": {
+    "kov": {
       "type": "stdio",
-      "command": "kv-cli",
+      "command": "kov",
       "args": ["mcp"]
     }
   }
@@ -52,11 +54,11 @@ Cursor and Claude Code's `.mcp.json` use this shape:
 
 An agent can audit, read the rules and the contract, and preview a fix, then apply that preview. It can't edit the contract, read the fingerprint pinned in CI or declare a check passed, and every result redacts credentials, fix diffs included.
 
-An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kv-cli audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
+An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kov audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
 
 ## Rules
 
-Some pipeline bugs are syntactically fine and pass their tests. They break only when the code runs somewhere other than the author's laptop. `kv-cli` catches three kinds before the code leaves the workstation, and checks function names against your own conventions if your contract sets any:
+Some pipeline bugs are syntactically fine and pass their tests. They break only when the code runs somewhere other than the author's laptop. `kov` catches three kinds before the code leaves the workstation, and checks function names against your own conventions if your contract sets any:
 
 | Rule | Catches | Severity |
 | --- | --- | --- |
@@ -65,27 +67,27 @@ Some pipeline bugs are syntactically fine and pass their tests. They break only 
 | [`KV003`](docs/rules/KV003.md) | Infrastructure pinned to one environment: a warehouse, bucket, cluster ID or endpoint | warning |
 | [`KV004`](docs/rules/KV004.md) | A function name that breaks a naming rule in the contract. There are none by default. | warning |
 
-It is a single binary with no runtime dependencies. It parses your code locally with tree-sitter, needs no account and makes no network call. Run `kv-cli explain KV002` for any rule's reference, offline.
+It is a single binary with no runtime dependencies. It parses your code locally with tree-sitter, needs no account and makes no network call. Run `kov explain KV002` for any rule's reference, offline.
 
 ## What a run looks like
 
-The recording at the top is a real session against [`samples/deploy.py`](samples/deploy.py), shortened where marked `…`:
+The recording at the top is a real session against [`samples/deploy.py`](samples/deploy.py), made before the rename, so it types `kv-cli`. The text below is the same session with `kov`, shortened where marked `…`:
 
 ```text
-$ kv-cli init
+$ kov init
 created ./.kovallent.yaml
   · required parameters: target_environment, dry_run
   · secret detectors: 9 name patterns, 15 value patterns (detector set 2)
   · contract 4bc0fc3192e4e992
   · framework profiles: dbt, polars, flink, databricks, snowpark, airflow (auto-detected per file)
 
-Next: kv-cli audit
+Next: kov audit
 
-In your editor: the kv-cli extension for VS Code and Cursor shows findings as you save.
+In your editor: the Kovallent extension for VS Code and Cursor shows findings as you save.
   https://marketplace.visualstudio.com/items?itemName=kovallent.kv-cli-vscode
 
-$ kv-cli audit --strict samples/deploy.py
-kv-cli audit  .kovallent.yaml  1 file
+$ kov audit --strict samples/deploy.py
+kov audit  .kovallent.yaml  1 file
   · contract 4bc0fc3192e4e992
   · functions: 7 in scope, 0 framework-exempt, 2 user-exempt, 1 out of scope
 
@@ -101,8 +103,8 @@ samples/deploy.py
   · suppressed: 1 (KV002 1)
 FAIL 13 errors, 6 warnings (19 gating under --strict)
 
-$ kv-cli fix samples/deploy.py
-kv-cli fix
+$ kov fix samples/deploy.py
+kov fix
 
 samples/deploy.py
   + added `target_environment` to deploy_service()
@@ -123,9 +125,9 @@ FIXED applied 18 changes across 1 file
 From PyPI, with pip, pipx or uv:
 
 ```bash
-pip install kv-cli
-pipx install kv-cli
-uv tool install kv-cli
+pip install kovallent
+pipx install kovallent
+uv tool install kovallent
 ```
 
 Each one installs the prebuilt binary from a wheel, with no Rust toolchain needed. There are wheels for Linux x86-64 and ARM64 (glibc and musl), macOS Apple silicon and Intel, and Windows x86-64. On any other platform, pip builds from source, which needs Rust and a C compiler.
@@ -133,41 +135,41 @@ Each one installs the prebuilt binary from a wheel, with no Rust toolchain neede
 On macOS or Linux with Homebrew:
 
 ```bash
-brew install kovallent/tap/kv-cli
+brew install kovallent/tap/kovallent
 ```
 
-It installs the prebuilt binary too, and `brew upgrade kv-cli` picks up new releases.
+It installs the prebuilt binary too, and `brew upgrade kovallent` picks up new releases.
 
-Or download your platform's archive from the [latest release](https://github.com/kovallent/kv-cli/releases/latest) and unpack it:
+Or download your platform's archive from the [latest release](https://github.com/kovallent/kovallent/releases/latest) and unpack it:
 
 | Platform | Archive |
 | --- | --- |
-| macOS, Apple silicon | `kv-cli-aarch64-apple-darwin.tar.gz` |
-| macOS, Intel | `kv-cli-x86_64-apple-darwin.tar.gz` |
-| Linux x86-64 | `kv-cli-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux ARM64 | `kv-cli-aarch64-unknown-linux-gnu.tar.gz` |
-| Windows x86-64 | `kv-cli-x86_64-pc-windows-msvc.tar.gz` (contains `kv-cli.exe`) |
+| macOS, Apple silicon | `kovallent-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `kovallent-x86_64-apple-darwin.tar.gz` |
+| Linux x86-64 | `kovallent-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM64 | `kovallent-aarch64-unknown-linux-gnu.tar.gz` |
+| Windows x86-64 | `kovallent-x86_64-pc-windows-msvc.tar.gz` (contains `kov.exe`) |
 
 ```bash
-# macOS / Linux: set TARGET to the archive name for your platform, minus kv-cli- and .tar.gz
+# macOS / Linux: set TARGET to the archive name for your platform, minus kovallent- and .tar.gz
 TARGET=aarch64-apple-darwin
-curl -sSL "https://github.com/kovallent/kv-cli/releases/latest/download/kv-cli-$TARGET.tar.gz" | tar xz
-sudo mv kv-cli /usr/local/bin/
-kv-cli --version
+curl -sSL "https://github.com/kovallent/kovallent/releases/latest/download/kovallent-$TARGET.tar.gz" | tar xz
+sudo mv kov /usr/local/bin/
+kov --version
 ```
 
-On Windows 10 and later, unpack with the built-in `tar -xzf kv-cli-x86_64-pc-windows-msvc.tar.gz` and put `kv-cli.exe` on your `PATH`.
+On Windows 10 and later, unpack with the built-in `tar -xzf kovallent-x86_64-pc-windows-msvc.tar.gz` and put `kov.exe` on your `PATH`.
 
 Each release ships `SHA256SUMS`. To verify a download, run `grep "$TARGET" SHA256SUMS | shasum -a 256 -c` (or `sha256sum -c` on Linux).
 
-> **macOS says the app "cannot be opened"?** The binary is not notarized, and archives downloaded through a browser are quarantined. Run `xattr -d com.apple.quarantine kv-cli`. Downloads made with `curl`, as above, are not affected.
+> **macOS says the app "cannot be opened"?** The binary is not notarized, and archives downloaded through a browser are quarantined. Run `xattr -d com.apple.quarantine kov`. Downloads made with `curl`, as above, are not affected.
 
 Run it on a pipeline repository.
 
 ```bash
 cd ~/your-pipeline-repo
-kv-cli audit            # works with built-in defaults
-kv-cli init             # optional: write .kovallent.yaml to tune the rules
+kov audit            # works with built-in defaults
+kov init             # optional: write .kovallent.yaml to tune the rules
 ```
 
 Exit `0` means compliant and `1` means findings. A 500-file repository takes about 0.3s on 8 cores.
@@ -177,12 +179,12 @@ Exit `0` means compliant and `1` means findings. A 500-file repository takes abo
 `samples/` ships pipelines that trip every rule, so you can read real output before trusting the tool with your own code:
 
 ```bash
-git clone https://github.com/kovallent/kv-cli && cd kv-cli
-kv-cli init                           # created ./.kovallent.yaml
-kv-cli audit --strict samples/        # FAIL 31 errors, 25 warnings — by design
-kv-cli audit --show-clean samples/    # also lists each clean file, with its scope
-kv-cli fix samples/deploy.py          # FIXED applied 18 changes across 1 file
-kv-cli audit samples/compliant.py     # PASS — must always be clean
+git clone https://github.com/kovallent/kovallent && cd kov
+kov init                           # created ./.kovallent.yaml
+kov audit --strict samples/        # FAIL 31 errors, 25 warnings — by design
+kov audit --show-clean samples/    # also lists each clean file, with its scope
+kov fix samples/deploy.py          # FIXED applied 18 changes across 1 file
+kov audit samples/compliant.py     # PASS — must always be clean
 ```
 
 `samples/deploy.py` exercises every detector and suppression. `samples/frameworks/` has one file per supported stack. `samples/credentials.py` shows every form a hardcoded credential takes, next to names that are *not* credentials. `samples/configs/` and `samples/notebooks/` cover `.env`, `airflow.cfg`, TOML, JSON and a notebook whose saved output printed a token. `samples/bundle/` is a Databricks asset bundle with two values pinned outside `targets:` and `variables:`. `samples/dbt_sql/` is a dbt project in SQL: four models pin a table, a warehouse, a database or a bucket, and three stay clean. A test checks the counts above against the real output.
@@ -190,17 +192,17 @@ kv-cli audit samples/compliant.py     # PASS — must always be clean
 ### It found nothing. Is it working?
 
 1. **Your SQL pins nothing stage 1 checks, or isn't a dbt model.** dbt SQL models, the `.sql` files under a `dbt_project.yml`'s model and snapshot paths, are checked for pinned infrastructure (`KV003`): hardcoded three-part relations such as `ANALYTICS_PROD.RAW.ORDERS`, `USE WAREHOUSE` and `USE DATABASE`, and object-store paths in `COPY INTO` and `LOCATION`. Stage 1 doesn't check names built in Jinja, hooks, `config()` arguments, analyses, singular tests, `USE SCHEMA` or `USE ROLE`, JDBC URLs, credentials in SQL, or `.sql` files outside a dbt project. See [`KV003`](docs/rules/KV003.md#dbt-sql-models). Python gets the full audit; notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) are scanned for credentials only. A Databricks asset bundle (`databricks.yml` and the files it includes) is checked for pinned infrastructure too.
-2. **Your functions are not governed.** By default, `KV001` covers functions named like `deploy*`, `run_*`, `*_pipeline`, `*_job` or `main`, or decorated with `@task`. Run `kv-cli init` and edit `applies_to`, or see [`KV001`](docs/rules/KV001.md).
+2. **Your functions are not governed.** By default, `KV001` covers functions named like `deploy*`, `run_*`, `*_pipeline`, `*_job` or `main`, or decorated with `@task`. Run `kov init` and edit `applies_to`, or see [`KV001`](docs/rules/KV001.md).
 3. **A framework owns your signatures.** Check the scope line. A low `in scope` count with a high `framework-exempt` count means the exemption is working, not missing things. See [frameworks](docs/frameworks.md).
 
-`kv-cli audit --show-clean` names each clean file with its own scope, so you can confirm a specific file was checked. A file reads `nothing enforced` when none of its functions were under the contract, `credentials only` when it is a config file or notebook, `credentials and infrastructure checked` when it belongs to a Databricks asset bundle, and `SQL model, parsed` when it is a dbt model.
+`kov audit --show-clean` names each clean file with its own scope, so you can confirm a specific file was checked. A file reads `nothing enforced` when none of its functions were under the contract, `credentials only` when it is a config file or notebook, `credentials and infrastructure checked` when it belongs to a Databricks asset bundle, and `SQL model, parsed` when it is a dbt model.
 
 If no file matched at all, that is not a pass. The run exits `2` with `no files to audit` and names the patterns it tried.
 
 ### Other ways to install
 
 ```bash
-cargo install --git https://github.com/kovallent/kv-cli --tag v0.17.1
+cargo install --git https://github.com/kovallent/kovallent --tag v0.18.0
 ```
 
 Building from source (`cargo install`, `make release`) needs a C compiler for the tree-sitter grammar: Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu. The first compile takes a few minutes.
@@ -209,7 +211,7 @@ Building from source (`cargo install`, `make release`) needs a C compiler for th
 
 ### With the GitHub Action
 
-`uses: kovallent/kv-cli@<tag>` installs the release binary for the runner, verifies it against the release's `SHA256SUMS`, annotates each finding on the pull request, writes a job summary with the scope block, and exits with kv-cli's exit code. The gate is that exit code, computed on the runner, so it works without any Kovallent service:
+`uses: kovallent/kovallent@<tag>` installs the release binary for the runner, verifies it against the release's `SHA256SUMS`, annotates each finding on the pull request, writes a job summary with the scope block, and exits with kov's exit code. The gate is that exit code, computed on the runner, so it works without any Kovallent service:
 
 ```yaml
 name: kovallent
@@ -224,7 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kovallent/kv-cli@v0.17.1
+      - uses: kovallent/kovallent@v0.18.0
         with:
           expect-contract: ${{ vars.KOVALLENT_CONTRACT_SHA }}
 ```
@@ -233,7 +235,7 @@ To upload the JSON report, set `upload-url`. The Action authenticates with a Git
 
 ### With GitLab CI/CD or CircleCI
 
-A [GitLab CI/CD component](docs/ci.md#gitlab-cicd) and a [CircleCI orb](docs/ci.md#circleci) do what the Action does: they install the release binary, verify it against `SHA256SUMS`, run `kv-cli audit --format sarif`, keep the SARIF log as an artifact, and exit with kv-cli's exit code. They have no upload.
+A [GitLab CI/CD component](docs/ci.md#gitlab-cicd) and a [CircleCI orb](docs/ci.md#circleci) do what the Action does: they install the release binary, verify it against `SHA256SUMS`, run `kov audit --format sarif`, keep the SARIF log as an artifact, and exit with kov's exit code. They have no upload.
 
 ### Without the Action
 
@@ -248,19 +250,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install kv-cli
+      - name: Install kov
         env:
-          KV_VERSION: v0.17.1
+          KV_VERSION: v0.18.0
           TARGET: x86_64-unknown-linux-gnu
         run: |
           cd "$RUNNER_TEMP"
-          base="https://github.com/kovallent/kv-cli/releases/download/$KV_VERSION"
-          curl -sSLO "$base/kv-cli-$TARGET.tar.gz"
+          base="https://github.com/kovallent/kovallent/releases/download/$KV_VERSION"
+          curl -sSLO "$base/kovallent-$TARGET.tar.gz"
           curl -sSLO "$base/SHA256SUMS"
-          grep "kv-cli-$TARGET.tar.gz" SHA256SUMS | sha256sum -c -
-          tar -xzf "kv-cli-$TARGET.tar.gz"
+          grep "kovallent-$TARGET.tar.gz" SHA256SUMS | sha256sum -c -
+          tar -xzf "kovallent-$TARGET.tar.gz"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: kv-cli audit --strict
+      - run: kov audit --strict
 ```
 
 `--strict` fails on warnings too, `KV003` and `KV004` included. Drop it to gate on errors only.
@@ -274,7 +276,7 @@ Exit codes are a stable interface, and each one is a problem for a different own
 | **2** | Tool error, including "no files to audit" | Whoever operates the gate |
 | **3** | Drift (contract or baseline): `--expect-contract` or `--expect-baseline` doesn't match | Whoever owns the pins |
 
-After a successful run in a terminal or CI log, `kv-cli` prints one dimmed line to stderr asking for a GitHub star. It never appears in stdout, alongside `--format json` or `--format sarif`, after a failing run, or after `kv-cli init`, which ends with a pointer to the editor extension instead, and it makes no network call.
+After a successful run in a terminal or CI log, `kov` prints one dimmed line to stderr asking for a GitHub star. It never appears in stdout, alongside `--format json` or `--format sarif`, after a failing run, or after `kov init`, which ends with a pointer to the editor extension instead, and it makes no network call.
 
 ### Stop a pull request from weakening the contract
 
@@ -288,7 +290,7 @@ The contract is the policy, so a pull request that edits `.kovallent.yaml` could
 ```
 
 ```text
-$ kv-cli audit --expect-contract a6edcff00199c1cf
+$ kov audit --expect-contract a6edcff00199c1cf
 …
 CONTRACT DRIFT the local contract is not the one this repository pins
   expected  a6edcff00199c1cf
@@ -297,16 +299,16 @@ CONTRACT DRIFT the local contract is not the one this repository pins
   this is not a code failure - it escalates to whoever owns the contract
 ```
 
-With the Action, that is the `expect-contract` input; in the workflow without it, `kv-cli audit --strict --expect-contract ${{ vars.KOVALLENT_CONTRACT_SHA }}`. Either way the value comes from `kv-cli contract show` and is stored as an organization variable. [Contract pinning](docs/contract-pinning.md) covers why the pin must live outside the repository and how to close the remaining gaps. For machine-readable output, `--format json` emits a [documented payload](docs/json-payload.md), with `run.contract_drift` set and `run.drift_kind` set to `"contract"` on a mismatch.
+With the Action, that is the `expect-contract` input; in the workflow without it, `kov audit --strict --expect-contract ${{ vars.KOVALLENT_CONTRACT_SHA }}`. Either way the value comes from `kov contract show` and is stored as an organization variable. [Contract pinning](docs/contract-pinning.md) covers why the pin must live outside the repository and how to close the remaining gaps. For machine-readable output, `--format json` emits a [documented payload](docs/json-payload.md), with `run.contract_drift` set and `run.drift_kind` set to `"contract"` on a mismatch.
 
 ### Adopt it on a repository with existing findings
 
 A gate that fails every pull request on findings nobody introduced gets switched off. Record what is there today in a baseline, and gate only on what is new:
 
 ```bash
-kv-cli baseline write                 # writes .kovallent-baseline.json and prints its fingerprint
-git add .kovallent-baseline.json && git commit -m "kv-cli baseline"
-kv-cli audit --strict --baseline .kovallent-baseline.json --expect-baseline <fingerprint>
+kov baseline write                 # writes .kovallent-baseline.json and prints its fingerprint
+git add .kovallent-baseline.json && git commit -m "kov baseline"
+kov audit --strict --baseline .kovallent-baseline.json --expect-baseline <fingerprint>
 ```
 
 A baselined finding is still a finding: it stays in the report and still counts against the compliance rate. Pin the baseline's fingerprint as you pin the contract's, so a pull request can't add its own findings to it; a mismatch is `BASELINE DRIFT`, exit `3`. The Action, the GitLab component and the orb take `baseline` and `expect-baseline` inputs. [Baselines](docs/baselines.md) covers pinning, pruning what has been fixed, and why the baseline doesn't change the rate.
@@ -317,17 +319,17 @@ A baselined finding is still a finding: it stays in the report and still counts 
 
 ```yaml
 repos:
-  - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.17.1
+  - repo: https://github.com/kovallent/kovallent-pre-commit
+    rev: v0.18.0
     hooks:
-      - id: kv-cli            # audits staged Python, notebooks and config files
-      - id: kv-cli-contract   # validates .kovallent.yaml when it changes
-      - id: kv-cli-strict     # manual stage: pre-commit run kv-cli-strict --hook-stage manual --all-files
+      - id: kov            # audits staged Python, notebooks and config files
+      - id: kov-contract   # validates .kovallent.yaml when it changes
+      - id: kov-strict     # manual stage: pre-commit run kov-strict --hook-stage manual --all-files
 ```
 
-[kv-cli-pre-commit](https://github.com/kovallent/kv-cli-pre-commit) declares the same hooks as `language: python` and pins `kv-cli` to the same version, which pip installs from the prebuilt wheels: no contributor needs a Rust toolchain, and nothing compiles.
+[kovallent-pre-commit](https://github.com/kovallent/kovallent-pre-commit) declares the same hooks as `language: python` and pins `kov` to the same version, which pip installs from the prebuilt wheels: no contributor needs a Rust toolchain, and nothing compiles.
 
-`repo: https://github.com/kovallent/kv-cli` still works as a hook repository too, as `language: rust`: pre-commit builds kv-cli from source on first run, which needs Rust and a C compiler.
+`repo: https://github.com/kovallent/kovallent` still works as a hook repository too, as `language: rust`: pre-commit builds kov from source on first run, which needs Rust and a C compiler.
 
 To use an installed binary instead:
 
@@ -335,15 +337,15 @@ To use an installed binary instead:
 repos:
   - repo: local
     hooks:
-      - id: kv-cli
-        name: kv-cli contract audit
-        entry: kv-cli audit
+      - id: kov
+        name: kov contract audit
+        entry: kov audit
         language: system
         types: [text]
         files: '(\.(py|ipynb|ya?ml|toml|ini|cfg|json|env)|(^|/)\.env(\.[^/]*)?)$'
 ```
 
-A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It is where a finding is cheapest to fix. The CI gate is what guarantees compliance. To run kv-cli next to Ruff, see [How kv-cli fits alongside Ruff and pre-commit](#how-kv-cli-fits-alongside-ruff-and-pre-commit).
+A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It is where a finding is cheapest to fix. The CI gate is what guarantees compliance. To run kov next to Ruff, see [How kov fits alongside Ruff and pre-commit](#how-kov-fits-alongside-ruff-and-pre-commit).
 
 ---
 
@@ -351,17 +353,17 @@ A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It 
 
 | Command | Purpose |
 | --- | --- |
-| `kv-cli init` | Write a commented `.kovallent.yaml` and report what it enables. `--force` overwrites. |
-| `kv-cli audit [PATHS]` | Scan for violations. `--strict`, `--format json` or `sarif`, `--config`, `--expect-contract`, `--baseline`, `--expect-baseline`, `--changed-since`, `--show-suppressed`. |
-| `kv-cli baseline write [DIR]` | Record the current findings and suppressions in `.kovallent-baseline.json`. `--prune` only removes what has been fixed. See [Baselines](docs/baselines.md). |
-| `kv-cli fix [PATHS]` | Apply the standard fixes, backing up each file to `.kvbak`. `--dry-run`, `--no-backup`. |
-| `kv-cli explain [CODE]` | Print a rule's reference: what it catches, how to fix it, how to suppress it. |
-| `kv-cli contract check` | Validate the contract without scanning code, listing every problem with its line. |
-| `kv-cli contract show` | Print the effective contract, with every default marked, and its fingerprint. |
-| `kv-cli contract schema` | Print the JSON Schema for `.kovallent.yaml`, for editor validation. |
-| `kv-cli frameworks` | Show the built-in framework profiles and what each contributes. |
-| `kv-cli schema` | Print the JSON Schema of the `--format json` payload. |
-| `kv-cli mcp` | Serve these checks to AI coding agents over MCP, on stdin and stdout. See [docs/mcp.md](docs/mcp.md). |
+| `kov init` | Write a commented `.kovallent.yaml` and report what it enables. `--force` overwrites. |
+| `kov audit [PATHS]` | Scan for violations. `--strict`, `--format json` or `sarif`, `--config`, `--expect-contract`, `--baseline`, `--expect-baseline`, `--changed-since`, `--show-suppressed`. |
+| `kov baseline write [DIR]` | Record the current findings and suppressions in `.kovallent-baseline.json`. `--prune` only removes what has been fixed. See [Baselines](docs/baselines.md). |
+| `kov fix [PATHS]` | Apply the standard fixes, backing up each file to `.kvbak`. `--dry-run`, `--no-backup`. |
+| `kov explain [CODE]` | Print a rule's reference: what it catches, how to fix it, how to suppress it. |
+| `kov contract check` | Validate the contract without scanning code, listing every problem with its line. |
+| `kov contract show` | Print the effective contract, with every default marked, and its fingerprint. |
+| `kov contract schema` | Print the JSON Schema for `.kovallent.yaml`, for editor validation. |
+| `kov frameworks` | Show the built-in framework profiles and what each contributes. |
+| `kov schema` | Print the JSON Schema of the `--format json` payload. |
+| `kov mcp` | Serve these checks to AI coding agents over MCP, on stdin and stdout. See [docs/mcp.md](docs/mcp.md). |
 
 Every command takes `--help`, with examples.
 
@@ -386,17 +388,17 @@ A signature the framework owns is exempt from `KV001`, because the framework cal
 
 ## Stack compatibility
 
-* **Python:** source written for any Python 3 release through 3.14. `kv-cli` never runs Python; it parses source with tree-sitter, so no interpreter is needed and the version installed does not matter. Covered syntax includes `:=` and `/` parameters (3.8), `match` (3.10), `except*` (3.11), `type` aliases, generic `def f[T]` / `class C[T]` and nested-quote f-strings (3.12), and `t"…"` template strings and unparenthesised `except A, B:` (3.14).
+* **Python:** source written for any Python 3 release through 3.14. `kov` never runs Python; it parses source with tree-sitter, so no interpreter is needed and the version installed does not matter. Covered syntax includes `:=` and `/` parameters (3.8), `match` (3.10), `except*` (3.11), `type` aliases, generic `def f[T]` / `class C[T]` and nested-quote f-strings (3.12), and `t"…"` template strings and unparenthesised `except A, B:` (3.14).
   * **Known gap:** type-parameter defaults (`def f[T = int]`, 3.13) do not parse. Such a file is audited on a partial parse and listed as `syntax_error` (a warning; an error under `--strict`); findings elsewhere in the file are still reported, and `fix` will not rewrite it.
-* **Files:** Python gets all three rules. Notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) get `KV002`. Files must be UTF-8; anything else is reported as unreadable rather than guessed at. A file of a type kv-cli doesn't read, or a `.sql` file that isn't a dbt model, named on the command line is listed as `not_analysed`, a warning that never gates, rather than parsed as Python.
+* **Files:** Python gets all three rules. Notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) get `KV002`. Files must be UTF-8; anything else is reported as unreadable rather than guessed at. A file of a type kov doesn't read, or a `.sql` file that isn't a dbt model, named on the command line is listed as `not_analysed`, a warning that never gates, rather than parsed as Python.
 
 ---
 
-## How kv-cli fits alongside Ruff and pre-commit
+## How kov fits alongside Ruff and pre-commit
 
-pre-commit is the runner: it decides when checks run and on which staged files, and kv-cli is one of the hooks it runs, as Ruff is. Ruff checks that Python is well-formed and consistently styled, with lint rules and a formatter. kv-cli checks that pipeline code is portable across environments, against your contract: required parameters (`KV001`), credentials (`KV002`), pinned infrastructure (`KV003`) and the naming rules your contract sets (`KV004`).
+pre-commit is the runner: it decides when checks run and on which staged files, and kov is one of the hooks it runs, as Ruff is. Ruff checks that Python is well-formed and consistently styled, with lint rules and a formatter. kov checks that pipeline code is portable across environments, against your contract: required parameters (`KV001`), credentials (`KV002`), pinned infrastructure (`KV003`) and the naming rules your contract sets (`KV004`).
 
-| Concern | Ruff | kv-cli |
+| Concern | Ruff | kov |
 | --- | --- | --- |
 | Formatting, import order, unused code, style | Yes: `ruff format`, and lint rules such as `I001` (import order), `F401` and `F841` (unused code) | No |
 | Python syntax errors | Yes: always reported, whichever rules are selected | No. A file it can't fully parse is listed as `syntax_error`, a warning, and audited on a partial parse; `fix` won't rewrite it |
@@ -407,9 +409,9 @@ pre-commit is the runner: it decides when checks run and on which staged files, 
 | Notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) | Notebooks are linted and formatted by default. Config files: no, apart from `RUF200`, which checks `pyproject.toml` against the schema in the relevant PEPs | `KV002` in notebooks and in each of those config files, and `KV003` in Databricks bundle files |
 | dbt SQL models | No | `KV003`. Credentials aren't checked in SQL |
 | Framework awareness (Airflow, dbt, Databricks, Snowpark, Flink, Polars) | Airflow, with the `AIR` rules. None for the other five | A profile for each of the six, applied only to files that use the framework |
-| Rewrites code | Yes: `ruff check --fix` applies safe fixes, and `ruff format` reformats | `kv-cli fix` inserts missing parameters and moves credentials to `os.environ`, adding `import os` when needed. It never formats, never reorders imports, and never changes code for a `KV003` or `KV004` finding |
+| Rewrites code | Yes: `ruff check --fix` applies safe fixes, and `ruff format` reformats | `kov fix` inserts missing parameters and moves credentials to `os.environ`, adding `import os` when needed. It never formats, never reorders imports, and never changes code for a `KV003` or `KV004` finding |
 
-The credential rules overlap. Ruff's `S105`, `S106` and `S107` flag hardcoded passwords in Python code. `KV002` also scans config files and notebook outputs, matches the names your contract forbids as well as known token shapes, redacts the value in its output, and in Python files `kv-cli fix` moves the credential to `os.environ`.
+The credential rules overlap. Ruff's `S105`, `S106` and `S107` flag hardcoded passwords in Python code. `KV002` also scans config files and notebook outputs, matches the names your contract forbids as well as known token shapes, redacts the value in its output, and in Python files `kov fix` moves the credential to `os.environ`.
 
 The naming rules don't overlap: use `N802` for PEP 8 style everywhere, and `KV004` for a convention your project sets, such as one for its pipeline functions.
 
@@ -425,31 +427,31 @@ repos:
       - id: ruff-check
       # Run the formatter.
       - id: ruff-format
-  - repo: https://github.com/kovallent/kv-cli-pre-commit
-    rev: v0.17.1
+  - repo: https://github.com/kovallent/kovallent-pre-commit
+    rev: v0.18.0
     hooks:
-      - id: kv-cli            # audits staged Python, notebooks and config files
-      - id: kv-cli-contract   # validates .kovallent.yaml when it changes
+      - id: kov            # audits staged Python, notebooks and config files
+      - id: kov-contract   # validates .kovallent.yaml when it changes
 ```
 
-Set Ruff's `rev` to the version your project already uses. kv-cli comes after Ruff's lint and format hooks because it reports findings by line, and running it after the formatter means the lines it reports are the lines that get committed.
+Set Ruff's `rev` to the version your project already uses. kov comes after Ruff's lint and format hooks because it reports findings by line, and running it after the formatter means the lines it reports are the lines that get committed.
 
-### After `kv-cli fix`
+### After `kov fix`
 
 `fix` edits files and doesn't reformat them. If you use Ruff's formatter, run it after `fix`, before committing:
 
 ```bash
-kv-cli fix
+kov fix
 ruff format
 ```
 
-Ruff decides whether the code is well-formed. kv-cli decides whether it will behave the same in every environment. pre-commit runs both before the commit, and the CI gate runs kv-cli again where it can't be skipped.
+Ruff decides whether the code is well-formed. kov decides whether it will behave the same in every environment. pre-commit runs both before the commit, and the CI gate runs kov again where it can't be skipped.
 
 ---
 
 ## How this differs from other tools
 
-| | Linters (Ruff, Flake8, SQLFluff) | Secret scanners (detect-secrets, gitleaks) | AppSec (CodeQL) | **kv-cli** |
+| | Linters (Ruff, Flake8, SQLFluff) | Secret scanners (detect-secrets, gitleaks) | AppSec (CodeQL) | **kov** |
 | --- | --- | --- | --- | --- |
 | Checks the code is **well-formed** | yes | — | partial | — |
 | Checks the code is **portable across environments** | no | no | no | **yes** |
@@ -463,18 +465,19 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 
 ## Documentation
 
-- **Rules:** [KV001](docs/rules/KV001.md), [KV002](docs/rules/KV002.md), [KV003](docs/rules/KV003.md), [KV004](docs/rules/KV004.md), also available offline as `kv-cli explain <code>`.
+- **Rules:** [KV001](docs/rules/KV001.md), [KV002](docs/rules/KV002.md), [KV003](docs/rules/KV003.md), [KV004](docs/rules/KV004.md), also available offline as `kov explain <code>`.
 - [Configuration](docs/configuration.md): the contract file, how patterns match, editor validation, upgrading.
 - [Frameworks](docs/frameworks.md): profiles, owned signatures, governed decorators.
 - [Standards](docs/standards/): copy-pasteable contract presets for Airflow, dbt and Databricks, with example CI and pre-commit configs.
 - [CI](docs/ci.md): the GitHub Action's inputs, required status checks, protecting the workflow, uploading with OIDC, code scanning with SARIF, and the GitLab CI/CD component and CircleCI orb.
 - [Contract pinning](docs/contract-pinning.md): stopping a pull request from weakening the contract.
-- [Baselines](docs/baselines.md): adopting kv-cli on a repository with existing findings, pinning the baseline, and why baselined findings still count.
+- [Baselines](docs/baselines.md): adopting kov on a repository with existing findings, pinning the baseline, and why baselined findings still count.
 - [JSON payload](docs/json-payload.md): the `--format json` schema.
-- [AI agents (MCP)](docs/mcp.md): `kv-cli mcp`, its tools, client setup, and what an agent can't do.
-- [Agent hooks](docs/agent-hooks.md): running kv-cli after every file an agent edits, and what each layer, from the hook to CI, guarantees.
+- [AI agents (MCP)](docs/mcp.md): `kov mcp`, its tools, client setup, and what an agent can't do.
+- [Agent hooks](docs/agent-hooks.md): running kov after every file an agent edits, and what each layer, from the hook to CI, guarantees.
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
 - [Development](docs/development.md): building, testing and the labelled corpus.
+- [Migrating from kv-cli](docs/migrating-from-kv-cli.md): every name that changed in 0.18.0, and what still works under the old one.
 - [Architecture decisions](docs/adr/) and the [changelog](CHANGELOG.md).
 
 ---
@@ -484,14 +487,14 @@ Ruff decides whether the code is well-formed. kv-cli decides whether it will beh
 Contributions are welcome: a new rule, a parsing improvement, a bug fix.
 
 1. Fork and branch (`git checkout -b feature/new-rule`).
-2. Open a thread in [Discussions](https://github.com/kovallent/kv-cli/discussions) if you want to talk it through first.
+2. Open a thread in [Discussions](https://github.com/kovallent/kovallent/discussions) if you want to talk it through first.
 3. Run `make check` and open a pull request. [Development](docs/development.md) explains the test suite.
 
 Released under the [MIT License](LICENSE).
 
 ## Community
 
-* [Announcements](https://github.com/kovallent/kv-cli/discussions/categories/announcements): release notes and roadmap.
-* [Ideas and feature requests](https://github.com/kovallent/kv-cli/discussions/categories/ideas-feature-requests): propose a rule or a framework profile.
-* [Q&A](https://github.com/kovallent/kv-cli/discussions/categories/q-a): setup, rules, custom configuration.
+* [Announcements](https://github.com/kovallent/kovallent/discussions/categories/announcements): release notes and roadmap.
+* [Ideas and feature requests](https://github.com/kovallent/kovallent/discussions/categories/ideas-feature-requests): propose a rule or a framework profile.
+* [Q&A](https://github.com/kovallent/kovallent/discussions/categories/q-a): setup, rules, custom configuration.
 * [Kovallent Enterprise waitlist](https://www.kovallent.com): team-wide policy governance and scorecards.

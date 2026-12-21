@@ -37,7 +37,7 @@ impl Workspace {
     }
 
     /// A workspace whose root is `root`, for tests: paths are given to
-    /// kv-cli absolute, since `root` isn't the process's working directory.
+    /// kov absolute, since `root` isn't the process's working directory.
     #[cfg(test)]
     pub fn rooted_at(root: PathBuf) -> Self {
         let cwd = std::env::current_dir()
@@ -76,7 +76,7 @@ impl Workspace {
         })
     }
 
-    /// Resolve a tool's path argument to the path kv-cli is given, or refuse
+    /// Resolve a tool's path argument to the path kov is given, or refuse
     /// it. `..`, absolute paths and symbolic links are resolved first, so a
     /// path that lands outside every root is refused however it is spelled.
     /// The error names the argument, never what it resolved to.
@@ -102,7 +102,7 @@ impl Workspace {
         })?;
         if !self.contains(&real) {
             return Err(format!(
-                "path `{arg}` is outside the workspace; kv-cli's MCP tools only read and \
+                "path `{arg}` is outside the workspace; kov's MCP tools only read and \
                  write inside it"
             ));
         }
@@ -130,7 +130,7 @@ impl Workspace {
         }
     }
 
-    /// The roots, as the paths kv-cli is given when a tool names none.
+    /// The roots, as the paths kov is given when a tool names none.
     pub fn default_paths(&self) -> Result<Vec<PathBuf>, String> {
         self.primary()?;
         Ok(self.roots.iter().map(|r| self.shown(r)).collect())
@@ -141,8 +141,8 @@ impl Workspace {
         Ok(self.shown(self.primary()?))
     }
 
-    /// A canonical path as kv-cli is given it: relative to the working
-    /// directory when inside it, as `kv-cli` would be run from there, so
+    /// A canonical path as kov is given it: relative to the working
+    /// directory when inside it, as `kov` would be run from there, so
     /// paths in results read as they do on the command line. Absolute
     /// otherwise.
     fn shown(&self, real: &Path) -> PathBuf {

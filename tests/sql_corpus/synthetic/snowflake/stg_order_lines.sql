@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises Snowflake syntax: VARIANT paths (raw:field::type), LATERAL
 -- FLATTEN with a named argument, IFF, TRY_TO_NUMBER and QUALIFY.
 {{ config(materialized='view') }}

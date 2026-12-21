@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises BigQuery syntax: SELECT * EXCEPT, UNNEST WITH OFFSET over a
 -- correlated path, STRUCT, SAFE_CAST, ARRAY_AGG of a STRUCT, an array literal
 -- and QUALIFY.

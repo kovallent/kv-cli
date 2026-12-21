@@ -62,13 +62,13 @@ Fingerprint, used verbatim: `603e17d2f6e286c7`.
 
 ## Notes
 
-- Credentials in YAML and notebooks are listed by `kv-cli fix` as `manual:` items, never
+- Credentials in YAML and notebooks are listed by `kov fix` as `manual:` items, never
   rewritten. Move each one to `env_var()` without a fallback, or to a secret store.
 - This preset leaves KV001 and KV003 at their defaults. KV003 reports pinned relations,
   `USE` statements and object-store paths in SQL models as warnings; see
   [KV003](../rules/KV003.md#dbt-sql-models). To make them gate, set
   `infrastructure.severity: error`.
 - Keep `profiles.yml` out of the repository if you can (dbt reads `~/.dbt/` by default).
-  kv-cli checks the one you commit.
+  kov checks the one you commit.
 - Gate in CI with [the example workflow](workflows/kovallent.yml), and run the same checks
   on commit with [the pre-commit config](workflows/pre-commit-config.yaml).

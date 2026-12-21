@@ -35,7 +35,7 @@ concurrency:
 env:
   # The release the Action installs. `uses: ./` has no tag to default to.
   KV_VERSION: v0.7.0
-  # Fingerprint of kv-cli's built-in default contract, which samples/ uses
+  # Fingerprint of kov's built-in default contract, which samples/ uses
   # because no .kovallent.yaml sits above it. Adding one changes this value.
   SAMPLES_CONTRACT: a6edcff00199c1cf
 

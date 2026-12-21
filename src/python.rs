@@ -4,7 +4,7 @@
 //! from text heuristics: function signatures (including multi-line ones,
 //! `async def`, and decorators spread across lines), and string literals
 //! *correctly paired with what binds them* - which is what makes it safe for
-//! `kv-cli fix` to rewrite a value in place.
+//! `kov fix` to rewrite a value in place.
 //!
 //! The one exception is a file that does not parse: on the lines the tree
 //! could not explain, simple assignments are read from the text (see

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Sample non-compliant service deployment module.
 
-Used by `make demo` to exercise every kv-cli detector.
+Used by `make demo` to exercise every kov detector.
 """
 
 import sys

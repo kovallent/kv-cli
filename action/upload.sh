@@ -3,7 +3,7 @@
 # token for the audience `kovallent`.
 #
 # Best-effort by design: every failure warns and exits 0, so an upload can
-# never change the job's result. The gate is kv-cli's exit code.
+# never change the job's result. The gate is kov's exit code.
 #
 # The only headers sent are Authorization and Content-Type. There is no
 # X-Kovallent-Organization-Id or X-Kovallent-Provider-Repo-Id header: the
@@ -14,12 +14,12 @@
 set -uo pipefail
 
 skip() {
-  echo "::warning title=kv-cli upload::$1 The report was not uploaded; the job's result is unchanged."
+  echo "::warning title=kov upload::$1 The report was not uploaded; the job's result is unchanged."
   exit 0
 }
 
 if [ ! -s "${REPORT:-}" ]; then
-  skip "There is no JSON report (kv-cli exited before writing one)."
+  skip "There is no JSON report (kov exited before writing one)."
 fi
 case "${UPLOAD_URL:-}" in
   https://*) ;;

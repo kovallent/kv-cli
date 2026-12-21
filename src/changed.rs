@@ -1,4 +1,4 @@
-//! `kv-cli audit --changed-since <ref>` (ADR 0007, decision 6): the files that
+//! `kov audit --changed-since <ref>` (ADR 0007, decision 6): the files that
 //! changed on this branch, for a fast local or agent run.
 //!
 //! "Changed" means different between the merge base of `<ref>` and `HEAD`,

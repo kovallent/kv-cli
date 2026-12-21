@@ -1,7 +1,7 @@
-- id: kv-cli
-  name: kv-cli contract audit
+- id: kov
+  name: kov contract audit
   description: Audit Python pipelines, notebooks and config files for contract breaches, hardcoded secrets, and pinned infrastructure.
-  entry: kv-cli audit
+  entry: kov audit
   language: rust
   # Mirrors the default `scan.include`. A `files` pattern rather than
   # `types_or`: pre-commit tags a generic `.cfg` (e.g. airflow.cfg) only as
@@ -9,11 +9,29 @@
   types: [text]
   files: '(\.(py|ipynb|ya?ml|toml|ini|cfg|json|env)|(^|/)\.env(\.[^/]*)?)$'
 
-- id: kv-cli-contract
-  name: kv-cli contract check
+- id: kov-contract
+  name: kov contract check
   description: Validate .kovallent.yaml when it changes - every problem with its line, without scanning code.
-  entry: kv-cli contract check
+  entry: kov contract check
   language: rust
   # Only the contract itself; each changed one is passed by name, so a
   # contract in a subfolder is checked too.
+  files: '(^|/)\.kovallent\.yaml$'
+
+# The ids from before the rename (0.18.0), so a config that still names them
+# keeps working after `pre-commit autoupdate`. Same hooks, under the old ids.
+# Switch to `kov` and `kov-contract`; these will be removed in a later release.
+- id: kv-cli
+  name: kov contract audit (id kv-cli is deprecated, use kov)
+  description: Deprecated id for the kov hook.
+  entry: kov audit
+  language: rust
+  types: [text]
+  files: '(\.(py|ipynb|ya?ml|toml|ini|cfg|json|env)|(^|/)\.env(\.[^/]*)?)$'
+
+- id: kv-cli-contract
+  name: kov contract check (id kv-cli-contract is deprecated, use kov-contract)
+  description: Deprecated id for the kov-contract hook.
+  entry: kov contract check
+  language: rust
   files: '(^|/)\.kovallent\.yaml$'

@@ -1,6 +1,6 @@
 # SQL corpus
 
-The dbt models kv-cli's SQL support is tested against: the neutraliser's
+The dbt models kov's SQL support is tested against: the neutraliser's
 invariants, the parse-coverage check and, from the rules onward, zero findings
 on unseeded models. See [`docs/design/sql-models.md`](../../docs/design/sql-models.md),
 owner decision 7 and exit criterion 5.
@@ -12,7 +12,7 @@ owner decision 7 and exit criterion 5.
   folder carries that project's `LICENSE` verbatim and a `SOURCE.md` naming
   the repository, the pinned commit and each model's original path. Paths
   inside the folder are the project's own.
-- **`synthetic/<dialect>/`** holds models written for kv-cli. Each file's
+- **`synthetic/<dialect>/`** holds models written for kov. Each file's
   first line says `SYNTHETIC`, and the comment under it names the syntax it
   exercises.
 

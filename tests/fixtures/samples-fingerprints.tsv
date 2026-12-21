@@ -1,4 +1,4 @@
-# Every finding kv-cli 0.13.0 reports on samples/, as built from main before
+# Every finding kov 0.13.0 reports on samples/, as built from main before
 # SQL support. tests/sql.rs checks that these fingerprints never move
 # (docs/design/sql-models.md, exit criterion 4). Never regenerate this file
 # to make a test pass: a changed row is a moved fingerprint.

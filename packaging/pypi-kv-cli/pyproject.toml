@@ -1,0 +1,29 @@
+# The old PyPI name, kept so `pip install -U kv-cli` lands on the renamed
+# package. It installs `kovallent` (the `kov` binary) at the same version, and
+# a `kv-cli` command that prints a note and runs `kov`. No checks of its own.
+#
+# The version is written by wheels.yml from Cargo.toml before the build; the
+# placeholder below is never published.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kv-cli"
+version = "0.0.0"
+description = "Renamed to kovallent: this package installs kovallent and keeps a kv-cli command that runs kov."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.8"
+dependencies = ["kovallent==0.0.0"]
+
+[project.scripts]
+kv-cli = "kv_cli_legacy:main"
+
+[project.urls]
+Homepage = "https://github.com/kovallent/kovallent"
+Changelog = "https://github.com/kovallent/kovallent/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["kv_cli_legacy"]

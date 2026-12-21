@@ -16,8 +16,8 @@ preset is a valid contract with the fingerprint its page states.
 1. Copy the preset into `.kovallent.yaml` at the repository root. If you already have a
    contract, merge the keys instead: a list you write replaces its default, so keep the
    entries you rely on.
-2. Run `kv-cli contract check` to validate it, then `kv-cli audit` to see what it reports.
-3. Run `kv-cli contract show` and pin the fingerprint it prints in CI. A preset used
+2. Run `kov contract check` to validate it, then `kov audit` to see what it reports.
+3. Run `kov contract show` and pin the fingerprint it prints in CI. A preset used
    verbatim has the fingerprint its page states.
 4. Gate pull requests with [the example workflow](workflows/kovallent.yml), and run the same
    checks on commit with [the example pre-commit config](workflows/pre-commit-config.yaml).

@@ -1,4 +1,4 @@
-name: Release kv-cli Binaries
+name: Release kov Binaries
 
 on:
   push:
@@ -71,15 +71,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          bin=kv-cli
-          if [ "${{ runner.os }}" = "Windows" ]; then bin=kv-cli.exe; fi
-          tar -czf "dist/kv-cli-${{ matrix.target }}.tar.gz" \
+          bin=kov
+          if [ "${{ runner.os }}" = "Windows" ]; then bin=kov.exe; fi
+          tar -czf "dist/kovallent-${{ matrix.target }}.tar.gz" \
             -C "target/${{ matrix.target }}/release" "$bin"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kv-cli-${{ matrix.target }}
+          name: kovallent-${{ matrix.target }}
           path: dist/*.tar.gz
 
   # One release job instead of five racing to create the same release —
@@ -91,7 +91,7 @@ jobs:
       - name: Download All Artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: kv-cli-*
+          pattern: kovallent-*
           merge-multiple: true
           path: dist
 
@@ -105,7 +105,7 @@ jobs:
             dist/*.tar.gz
             dist/SHA256SUMS
 
-  # `brew install kovallent/tap/kv-cli` installs what this job writes. It
+  # `brew install kovallent/tap/kovallent` installs what this job writes. It
   # runs after the release is public, so the formula never points at an
   # archive that does not exist yet. A prerelease tag (v0.7.0-rc.1) is not
   # what `brew upgrade` should install, so it is skipped.
@@ -139,14 +139,19 @@ jobs:
           curl -sSfL -o SHA256SUMS \
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SHA256SUMS"
           mkdir -p tap/Formula
-          packaging/homebrew/formula.sh "$version" SHA256SUMS > tap/Formula/kv-cli.rb
+          packaging/homebrew/formula.sh "$version" SHA256SUMS > tap/Formula/kovallent.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/kv-cli.rb
+          # The formula was kv-cli before 0.18.0. formula_renames.json makes
+          # `brew upgrade` move kv-cli installs to kovallent; Homebrew reads
+          # it only once Formula/kv-cli.rb is gone.
+          git rm -q --ignore-unmatch Formula/kv-cli.rb
+          printf '{\n  "kv-cli": "kovallent"\n}\n' > formula_renames.json
+          git add Formula/kovallent.rb formula_renames.json
           if git diff --cached --quiet; then
             echo "formula already at $version"
           else
-            git commit -m "kv-cli $version"
+            git commit -m "kovallent $version"
             git push
           fi

@@ -47,14 +47,14 @@ Fingerprint, used verbatim: `2ed5c4a7e8bd97c2`.
 ## What is exempt
 
 The built-in Databricks profile owns these decorators, so a function under them is never
-required to take a contract parameter, and `kv-cli fix` never changes its signature:
+required to take a contract parameter, and `kov fix` never changes its signature:
 
 - `@dlt.table`, `@dlt.view`, and the bare `@table` and `@view`;
 - every expectation: `@dlt.expect`, `@dlt.expect_all`, `@dlt.expect_or_drop`,
   `@dlt.expect_or_fail`, `@dlt.expect_all_or_drop` and `@dlt.expect_all_or_fail`;
 - `@pandas_udf`.
 
-Up to kv-cli 0.16.0, `@dlt.expect_all_or_drop` and `@dlt.expect_all_or_fail`
+Up to kov 0.16.0, `@dlt.expect_all_or_drop` and `@dlt.expect_all_or_fail`
 exempt a function only through the `@dlt.table` or `@dlt.view` they decorate, which every
 DLT expectation does.
 

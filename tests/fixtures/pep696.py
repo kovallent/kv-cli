@@ -1,5 +1,5 @@
 """PEP 696 type-parameter defaults (Python 3.13), which tree-sitter-python
-parses only partially. tests/cli.rs checks that kv-cli never reports this
+parses only partially. tests/cli.rs checks that kov never reports this
 file as clean: it is either fully analysed, with the KV001 below reported, or
 skipped with `analysis: partial`.
 """

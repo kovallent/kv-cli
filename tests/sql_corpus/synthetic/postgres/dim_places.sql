@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises PostgreSQL syntax: a LATERAL subquery, STRING_AGG with ORDER BY,
 -- UNNEST with a column alias list, numeric casts with precision, and an
 -- if/else on a dbt var.

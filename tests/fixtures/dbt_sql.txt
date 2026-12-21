@@ -1,4 +1,4 @@
-kv-cli audit  built-in defaults (run `kv-cli init`)  8 files
+kov audit  built-in defaults (run `kov init`)  8 files
   · contract a6edcff00199c1cf
 
 models/ingest/landing_events.sql
@@ -32,4 +32,4 @@ models/staging/stg_orders.sql
 
   · files: 0 failing, 4 warning-only, 4 clean, 0 skipped
 PASS 0 errors, 6 warnings
-run `kv-cli explain KV003` for what a rule checks and how to fix it
+run `kov explain KV003` for what a rule checks and how to fix it

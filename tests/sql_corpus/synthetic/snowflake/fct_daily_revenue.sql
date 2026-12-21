@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises an incremental model: is_incremental(), {{ this }}, DATEADD,
 -- DATE_TRUNC, and a Jinja for loop over a list set in the model.
 {{ config(materialized='incremental', unique_key='revenue_date') }}

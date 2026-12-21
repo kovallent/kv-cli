@@ -1,4 +1,4 @@
-//! Which `.sql` files are dbt models kv-cli reads.
+//! Which `.sql` files are dbt models kov reads.
 //!
 //! A model is found through its project's `dbt_project.yml`, not through
 //! `scan.include`, so the default contract's fingerprint is unchanged. A
@@ -132,7 +132,7 @@ fn walk(
     }
 }
 
-/// Why a `.sql` file is not a dbt model kv-cli reads.
+/// Why a `.sql` file is not a dbt model kov reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotModel {
     /// `sql.enabled: false`.

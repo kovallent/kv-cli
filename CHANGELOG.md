@@ -15,6 +15,50 @@ Nothing yet.
 
 ---
 
+## [0.18.0] — unreleased
+
+kv-cli is now **kov**. The package is `kovallent` and the command is `kov`
+([ADR 0008](docs/adr/0008-rename-to-kov.md),
+[migration guide](docs/migrating-from-kv-cli.md)). The rules, `.kovallent.yaml`,
+every contract, baseline and finding fingerprint (the default contract is still
+`a6edcff00199c1cf`), the JSON payload (`schema_version` 1) and the exit codes
+are as in 0.17.1.
+
+### Changed
+
+- **The command is `kov`, the package is `kovallent`.** `pip install kovallent`,
+  `brew install kovallent/tap/kovallent`, release archives
+  `kovallent-<target>.tar.gz` holding `kov` (`kov.exe` on Windows).
+- **The repository is `kovallent/kovallent`.** The Action is
+  `kovallent/kovallent@v0.18.0`, the GitLab component
+  `gitlab.com/kovallent/kovallent/kovallent@0.18.0` (template
+  `templates/kovallent.yml`, job `kov-audit`, artifact `kov.sarif`), the
+  CircleCI orb `kovallent/kovallent@0.18.0`.
+- **pre-commit hook ids are `kov`, `kov-contract` and `kov-strict`.** The
+  mirror is `kovallent/kovallent-pre-commit`.
+- **SARIF:** the tool name is `kov`. GitHub code scanning treats it as a new
+  tool; delete the old `kv-cli` analysis once (see the migration guide).
+- **MCP:** the server reports itself as `kov`, results carry `kov_version`
+  instead of `kv_cli_version`, and the MCP Registry entry is
+  `io.github.kovallent/kovallent`.
+- **Agent hook example:** `examples/agent-hooks/claude-code/kov-audit.sh`.
+
+### Added
+
+- **A `kovallent` command in the wheel,** a launcher for the `kov` beside it,
+  so `uvx kovallent mcp` and `pipx run kovallent audit` work.
+
+### Deprecated
+
+- **The `kv-cli` name.** `kv-cli` on PyPI is now a package that installs
+  `kovallent` at the same version and keeps a `kv-cli` command; Homebrew
+  renames the formula and links `kv-cli` to `kov`; the hook ids `kv-cli` and
+  `kv-cli-contract` remain as aliases. Run under the old name, kov prints one
+  note on stderr and otherwise behaves the same. All of these will be removed
+  in a later release.
+
+---
+
 ## [0.17.1] — 2026-12-13
 
 Add MCP Registry metadata (server.json, mcp-name marker). The CLI's output,

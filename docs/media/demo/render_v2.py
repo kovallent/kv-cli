@@ -6,7 +6,7 @@
 BASE_GIF is agg's render of CAST at the storyboard's `font_size`, with the
 same idle-time limit as the recording. Each shot in STORYBOARD is placed in
 time by the text it waits for, and its focus lines are found on screen, by
-replaying CAST through pyte, a terminal emulator. So the shots follow kv-cli's
+replaying CAST through pyte, a terminal emulator. So the shots follow kov's
 real output, wherever it lands. Writes OUT_DIR/frame_00000.png and on, at the
 storyboard's fps, for record-v2.sh to encode.
 

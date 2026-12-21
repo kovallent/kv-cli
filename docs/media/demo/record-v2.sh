@@ -2,7 +2,7 @@
 # Record and render docs/media/kv-cli-demo-v2.gif and .mp4: the demo with
 # captions, and zooms on what matters.
 #
-#   docs/media/demo/record-v2.sh [path/to/kv-cli]
+#   docs/media/demo/record-v2.sh [path/to/kov]
 #
 # Uses the release build by default (`make release`). Needs asciinema 2.x
 # (tested with 2.4.0), agg (tested with 1.9.0), ffmpeg, python3 with Pillow and
@@ -13,16 +13,16 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 media=$(dirname "$here")
 repo=$(cd "$media/../.." && pwd)
-kv=${1:-$repo/target/release/kv-cli}
-[ -x "$kv" ] || { echo "no kv-cli at $kv; run \`make release\` first" >&2; exit 1; }
+kv=${1:-$repo/target/release/kov}
+[ -x "$kv" ] || { echo "no kov at $kv; run \`make release\` first" >&2; exit 1; }
 kv=$(cd "$(dirname "$kv")" && pwd)/$(basename "$kv")
 
-# A scratch git repository holding the demo project, and a PATH whose kv-cli is
+# A scratch git repository holding the demo project, and a PATH whose kov is
 # the one being demoed.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
-ln -s "$kv" "$work/bin/kv-cli"
+ln -s "$kv" "$work/bin/kov"
 cp -R "$here/project" "$work/acme-pipelines"
 cd "$work/acme-pipelines"
 git init -q
@@ -34,7 +34,7 @@ git -c user.name=demo -c user.email=demo@example.com commit -qm "Load orders"
 env -u NO_COLOR -u CLICOLOR_FORCE \
     HOME="$work" PATH="$work/bin:$PATH" TERM=xterm-256color GIT_PAGER=cat \
     asciinema rec --overwrite --quiet --cols 100 --rows 25 --idle-time-limit 12 \
-    --title "kv-cli $("$kv" --version | cut -d' ' -f2)" \
+    --title "kov $("$kv" --version | cut -d' ' -f2)" \
     -c "bash $here/session-v2.sh" "$media/kv-cli-demo-v2.cast"
 
 # Rendered at twice the output size, so zoomed text stays sharp.

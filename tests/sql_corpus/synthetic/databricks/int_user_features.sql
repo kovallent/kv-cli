@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises Databricks syntax: from_json, explode, :: casts, date_sub,
 -- datediff, named_struct, collect_list and QUALIFY.
 with events as (
