@@ -8,11 +8,12 @@
 [![Release](https://img.shields.io/github/v/release/kovallent/kovallent)](https://github.com/kovallent/kovallent/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/kovallent)](https://pypi.org/project/kovallent/)
 [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.kovallent%252Fkovallent%2Fversions%2Flatest&query=%24.server.version&prefix=v&label=MCP%20Registry)](https://registry.modelcontextprotocol.io/?q=io.github.kovallent%2Fkov)
+[![Glama MCP Server](https://glama.ai/mcp/servers/kovallent/kovallent/badges/score.svg)](https://glama.ai/mcp/servers/kovallent/kovallent)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macos%20%7C%20windows-lightgrey)](https://github.com/kovallent/kovallent/releases)
 [![Discussions](https://img.shields.io/badge/discussions-open-purple)](https://github.com/kovallent/kovallent/discussions)
 
-![A captioned recording of a terminal session on a one-file project, zooming in on each result. kov init writes the contract, .kovallent.yaml, and prints its fingerprint. The job hardcodes DB_PASSWORD and a production s3:// path, and run_load doesn't take target_environment. kov audit fails with 2 errors and 2 warnings, showing the password redacted. kov fix adds target_environment and dry_run, moves the password to os.environ and says to rotate it, git diff shows the change, and kov audit passes with one warning left for the s3:// path.](docs/media/kv-cli-demo-v2.gif)
+![Kovallent kov 0.18.0 terminal demo on pipeline.py. kov audit fails with 2 errors and 2 warnings: a hardcoded DB_PASSWORD shown redacted, a production s3:// path, and run_load missing target_environment and dry_run. kov fix adds the missing parameters and moves the password to os.environ. kov audit then passes with one KV003 warning left for the s3:// path. The footer notes the checks run locally with no network call, the same checks in kov mcp and CI, and that CI stays the gate.](docs/media/kov-readme-demo.gif)
 
 > **kv-cli is now `kov`.** From 0.18.0 the package is `kovallent` and the command is `kov`. The rules, the contract file (`.kovallent.yaml`), every fingerprint, the JSON payload and the exit codes are unchanged. `pip install -U kv-cli` and `brew upgrade kv-cli` move you over, and a `kv-cli` command keeps working for now with a note on stderr. [Migrating from kv-cli](docs/migrating-from-kv-cli.md) lists every name that changed.
 
@@ -29,6 +30,10 @@ kov audit
 ## Use with AI agents
 
 <!-- mcp-name: io.github.kovallent/kovallent -->
+
+The server is listed on [Glama](https://glama.ai/mcp/servers/kovallent/kovallent), with its tools and quality scores.
+
+[![Kovallent MCP Server on Glama](https://glama.ai/mcp/servers/kovallent/kovallent/badge)](https://glama.ai/mcp/servers/kovallent/kovallent)
 
 In Claude Code:
 
@@ -71,7 +76,7 @@ It is a single binary with no runtime dependencies. It parses your code locally 
 
 ## What a run looks like
 
-The recording at the top is a real session against [`samples/deploy.py`](samples/deploy.py), made before the rename, so it types `kv-cli`. The text below is the same session with `kov`, shortened where marked `…`:
+The recording at the top is a 15-second `kov` 0.18.0 session on `pipeline.py`: `kov audit` fails, `kov fix` applies the standard fixes, and `kov audit` runs again. The text below is a longer session against [`samples/deploy.py`](samples/deploy.py), shortened where marked `…`:
 
 ```text
 $ kov init

@@ -7,7 +7,7 @@ make corpus   # precision/recall report for the labelled corpus
 make bench    # release-build timings for the large generated files
 make demo     # build, then audit samples/ (exits 1 by design)
 make demo-gif # re-record the plain demo GIF (needs asciinema and agg)
-make demo-v2  # re-record the README's demo, captioned, with zooms (needs ffmpeg and pyte too)
+make demo-v2  # re-record the longer captioned demo, with zooms (needs ffmpeg and pyte too)
 ```
 
 The plain demo, `docs/media/kv-cli-demo.gif`, is a real recording.
@@ -18,8 +18,11 @@ every line of output is Kovallent's own. It then renders the GIF with
 [agg](https://github.com/asciinema/agg). Re-record it when Kovallent's output
 changes; the recording keeps the raw session as `docs/media/kv-cli-demo.cast`.
 
-The README shows a second cut, `docs/media/kv-cli-demo-v2.gif` (and `.mp4`, for
-web pages). It records the same commands, holding each result longer, then zooms
+The README shows `docs/media/kov-readme-demo.gif`, a 15-second `kov` 0.18.0
+terminal demo: `kov audit`, then `kov fix`, then `kov audit` again.
+
+A longer captioned cut, `docs/media/kv-cli-demo-v2.gif` (and `.mp4`, for
+web pages), records a fuller session, holding each result longer, then zooms
 in on the lines that matter and captions each step.
 `docs/media/demo/record-v2.sh` records `session-v2.sh`, renders it with agg at
 twice the output size, and has `render_v2.py` follow `storyboard-v2.json`: each
