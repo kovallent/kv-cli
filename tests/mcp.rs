@@ -1,4 +1,4 @@
-//! `kv-cli mcp` driven over stdio, as an MCP client drives it: protocol
+//! `kov mcp` driven over stdio, as an MCP client drives it: protocol
 //! hygiene (stdout carries only JSON-RPC, no colour, no star line, a clean
 //! exit) and a full session with networking disabled where the platform
 //! allows it. The protocol and security details are tested in-crate
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 mod common;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_kv-cli")
+    env!("CARGO_BIN_EXE_kov")
 }
 
 /// A scratch copy of the samples the tools run over, with a defaults contract.
@@ -33,7 +33,7 @@ fn workspace(tag: &str) -> PathBuf {
     root
 }
 
-/// A running `kv-cli mcp`, read a line at a time.
+/// A running `kov mcp`, read a line at a time.
 struct Client {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -63,7 +63,7 @@ impl Client {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("kv-cli mcp starts");
+            .expect("kov mcp starts");
         let stdin = child.stdin.take();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         Self {
@@ -141,7 +141,7 @@ fn full_session(client: &mut Client) -> Vec<Value> {
     let init = client.request(
         "initialize",
         json!({ "protocolVersion": "2025-11-25", "capabilities": {},
-                "clientInfo": { "name": "kv-cli-e2e", "version": "0" } }),
+                "clientInfo": { "name": "kov-e2e", "version": "0" } }),
     );
     assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
     client.write_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
@@ -227,7 +227,7 @@ fn a_full_session_writes_only_json_rpc_to_stdout() {
     let (status, stderr, lines) = client.finish();
     check_hygiene(status, &stderr, &lines);
     assert!(
-        stderr.contains("kv-cli mcp"),
+        stderr.contains("kov mcp"),
         "a startup line on stderr: {stderr}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -351,7 +351,7 @@ fn the_full_session_runs_with_networking_disabled() {
 fn help_points_at_the_mcp_docs() {
     let out = Command::new(bin()).arg("--help").output().unwrap();
     let help = String::from_utf8_lossy(&out.stdout);
-    assert!(help.contains("kv-cli mcp"), "{help}");
+    assert!(help.contains("kov mcp"), "{help}");
     assert!(help.contains("docs/mcp.md"), "{help}");
     let out = Command::new(bin())
         .args(["mcp", "--help"])

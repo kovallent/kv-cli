@@ -105,7 +105,7 @@
     },
     "InfraConfig": {
       "additionalProperties": false,
-      "description": "KV003: hardcoded warehouses, catalogs, buckets, cluster IDs and endpoints.\nReport-only - `kv-cli fix` never rewrites these.",
+      "description": "KV003: hardcoded warehouses, catalogs, buckets, cluster IDs and endpoints.\nReport-only - `kov fix` never rewrites these.",
       "properties": {
         "allow_values": {
           "default": [
@@ -202,7 +202,7 @@
     },
     "NamingConfig": {
       "additionalProperties": false,
-      "description": "KV004: a function whose name does not match a naming rule. Report-only:\n`kv-cli fix` never renames a function, because a rename breaks every\ncaller.",
+      "description": "KV004: a function whose name does not match a naming rule. Report-only:\n`kov fix` never renames a function, because a rename breaks every\ncaller.",
       "properties": {
         "rules": {
           "default": [],
@@ -278,7 +278,7 @@
       "properties": {
         "annotation": {
           "default": null,
-          "description": "Type annotation rendered by `kv-cli fix`, e.g. `str`.",
+          "description": "Type annotation rendered by `kov fix`, e.g. `str`.",
           "type": [
             "string",
             "null"
@@ -286,7 +286,7 @@
         },
         "default": {
           "default": null,
-          "description": "Default value expression rendered by `kv-cli fix`, e.g. `\"dev\"`.\nA parameter without a default is inserted as required.",
+          "description": "Default value expression rendered by `kov fix`, e.g. `\"dev\"`.\nA parameter without a default is inserted as required.",
           "type": [
             "string",
             "null"
@@ -554,7 +554,7 @@
               "$ref": "#/definitions/SqlDialect"
             }
           ],
-          "description": "Parse with this dialect only. At `generic`, the default, kv-cli tries\nthe generic dialect and then each supported dialect in turn."
+          "description": "Parse with this dialect only. At `generic`, the default, kov tries\nthe generic dialect and then each supported dialect in turn."
         },
         "enabled": {
           "description": "`false`: `.sql` files are never read, as before 0.14.0.",

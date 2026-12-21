@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Install a released kv-cli binary for this runner, verified against the
+# Install a released kov binary for this runner, verified against the
 # release's SHA256SUMS before it is extracted. Never builds from source:
 # `cargo install` would add minutes to every run.
 #
 # In:  INPUT_VERSION, ACTION_REF, RUNNER_OS, RUNNER_ARCH, RUNNER_TEMP, GITHUB_OUTPUT
-# Out: binary=<path to kv-cli>, version=<tag> in GITHUB_OUTPUT
+# Out: binary=<path to kov>, version=<tag> in GITHUB_OUTPUT
 set -euo pipefail
 
-repo="kovallent/kv-cli"
+repo="kovallent/kovallent"
 
 fail() {
-  echo "::error title=kv-cli install::$1"
+  echo "::error title=kov install::$1"
   exit 1
 }
 
@@ -26,17 +26,17 @@ case "$version" in
   [0-9]*) version="v$version" ;;
 esac
 if [ -z "$version" ]; then
-  fail "no kv-cli version: set the 'version' input (for example version: v0.7.0). It defaults to the tag the Action is used at, and this workflow uses the Action without a tag."
+  fail "no kov version: set the 'version' input (for example version: v0.7.0). It defaults to the tag the Action is used at, and this workflow uses the Action without a tag."
 fi
 if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
   if [ "$source" = "Action ref" ]; then
-    fail "the Action is used at '$version', which is not a release tag; set the 'version' input to a kv-cli release such as v0.7.0."
+    fail "the Action is used at '$version', which is not a release tag; set the 'version' input to a kov release such as v0.7.0."
   fi
-  fail "'$version' is not a kv-cli release tag; expected something like v0.7.0."
+  fail "'$version' is not a kov release tag; expected something like v0.7.0."
 fi
 
 # --- Which asset ------------------------------------------------------------
-exe="kv-cli"
+exe="kov"
 case "${RUNNER_OS:-}/${RUNNER_ARCH:-}" in
   Linux/X64) target="x86_64-unknown-linux-gnu" ;;
   Linux/ARM64) target="aarch64-unknown-linux-gnu" ;;
@@ -44,24 +44,33 @@ case "${RUNNER_OS:-}/${RUNNER_ARCH:-}" in
   macOS/ARM64) target="aarch64-apple-darwin" ;;
   Windows/X64)
     target="x86_64-pc-windows-msvc"
-    exe="kv-cli.exe"
+    exe="kov.exe"
     ;;
-  *) fail "kv-cli publishes no release asset for ${RUNNER_OS:-unknown OS} on ${RUNNER_ARCH:-unknown architecture}." ;;
+  *) fail "kov publishes no release asset for ${RUNNER_OS:-unknown OS} on ${RUNNER_ARCH:-unknown architecture}." ;;
 esac
-asset="kv-cli-$target.tar.gz"
+asset="kovallent-$target.tar.gz"
 base="https://github.com/$repo/releases/download/$version"
 
 # A fresh directory per run; relative file names below keep Windows drive
 # letters away from tar, which would read "D:" as a remote host.
-dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kv-cli-install.XXXXXX")"
+dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kov-install.XXXXXX")"
 cd "$dir"
 dir="$(pwd -P)" # Git Bash on Windows: /d/a/_temp/... rather than D:\a\_temp\...
 
 fetch() {
   curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 -o "$1" "$base/$1"
 }
-fetch "$asset" || fail "could not download $asset from release $version of $repo. Does that release exist?"
-fetch SHA256SUMS || fail "could not download SHA256SUMS from release $version of $repo."
+fetch SHA256SUMS || fail "could not download SHA256SUMS from release $version of $repo. Does that release exist?"
+# Releases before v0.18.0 were named kv-cli: kv-cli-<target>.tar.gz holding
+# a kv-cli binary. The release's own SHA256SUMS says which naming it uses.
+if ! tr -d '\r' < SHA256SUMS | awk -v f="$asset" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }'; then
+  legacy="kv-cli-$target.tar.gz"
+  if tr -d '\r' < SHA256SUMS | awk -v f="$legacy" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }'; then
+    asset="$legacy"
+    exe="${exe/kov/kv-cli}"
+  fi
+fi
+fetch "$asset" || fail "could not download $asset from release $version of $repo."
 
 # --- Verify before extracting -----------------------------------------------
 expected="$(tr -d '\r' < SHA256SUMS | awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }')"

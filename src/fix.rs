@@ -1,4 +1,4 @@
-//! `kv-cli fix`: rewrite non-compliant sources in place.
+//! `kov fix`: rewrite non-compliant sources in place.
 //!
 //! Every change is expressed as a byte-range edit against the original source
 //! and applied back-to-front, so offsets computed during analysis stay valid.

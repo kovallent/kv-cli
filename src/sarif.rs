@@ -1,4 +1,4 @@
-//! SARIF 2.1.0 output: `kv-cli audit --format sarif`.
+//! SARIF 2.1.0 output: `kov audit --format sarif`.
 //!
 //! A translation of the run the JSON payload describes - the same findings,
 //! skipped files, scope and contract - for code-scanning tools that read
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub const SCHEMA: &str =
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
 pub const VERSION: &str = "2.1.0";
-pub const INFORMATION_URI: &str = "https://github.com/kovallent/kv-cli";
+pub const INFORMATION_URI: &str = "https://github.com/kovallent/kovallent";
 /// The `partialFingerprints` key carrying a finding's fingerprint. Versioned
 /// with the fingerprint algorithm (ADR 0001), which excludes the line number.
 pub const FINGERPRINT_KEY: &str = "kovallent/v1";
@@ -22,14 +22,14 @@ pub const FINGERPRINT_KEY: &str = "kovallent/v1";
 /// contract, which is normally the repository root.
 const SRCROOT: &str = "%SRCROOT%";
 
-/// One rule, described with the text `kv-cli explain` prints for it.
+/// One rule, described with the text `kov explain` prints for it.
 pub struct Rule<'a> {
     pub id: &'a str,
-    /// The title `kv-cli explain` lists beside the code.
+    /// The title `kov explain` lists beside the code.
     pub title: &'a str,
     /// The page's first paragraph under "What it catches".
     pub summary: String,
-    /// The page, as `kv-cli explain <code>` prints it.
+    /// The page, as `kov explain <code>` prints it.
     pub page: &'a str,
 }
 
@@ -85,7 +85,7 @@ pub fn log<'a>(input: &'a Input<'a>) -> Log<'a> {
         runs: [Run {
             tool: Tool {
                 driver: Driver {
-                    name: "kv-cli",
+                    name: "kov",
                     version: input.tool_version,
                     information_uri: INFORMATION_URI,
                     rules: input

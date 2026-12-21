@@ -1,10 +1,10 @@
 //! The Claude Code hook in `examples/agent-hooks/claude-code/`, run the way
 //! Claude Code runs it (docs/agent-hooks.md): the documented `PostToolUse`
 //! input on stdin, the project root as the working directory and in
-//! `CLAUDE_PROJECT_DIR`, and this build's `kv-cli` first on `PATH`.
+//! `CLAUDE_PROJECT_DIR`, and this build's `kov` first on `PATH`.
 //!
 //! It pins what the doc promises the agent: exit 0 and nothing at all for a
-//! clean file or one kv-cli doesn't read, exit 2 with the findings on stderr,
+//! clean file or one kov doesn't read, exit 2 with the findings on stderr,
 //! credentials redacted, for a file with findings, and no file changed either
 //! way. The hook is a bash script, so this runs on Unix only.
 
@@ -65,7 +65,7 @@ fn assert_unchanged(dir: &Path, file: &Path, before: &BTreeMap<PathBuf, Vec<u8>>
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// jq is the hook's one dependency besides kv-cli. CI's Linux and macOS
+/// jq is the hook's one dependency besides kov. CI's Linux and macOS
 /// runners have it, and there a missing jq fails the test; elsewhere the test
 /// is skipped with a note rather than failing on a missing tool.
 fn jq_available() -> bool {
@@ -115,13 +115,13 @@ fn run_hook(project: &Path, file: &Path) -> Hook {
         "duration_ms": 12
     });
 
-    let bin_dir = Path::new(env!("CARGO_BIN_EXE_kv-cli")).parent().unwrap();
+    let bin_dir = Path::new(env!("CARGO_BIN_EXE_kov")).parent().unwrap();
     let path = std::env::join_paths(std::iter::once(bin_dir.to_path_buf()).chain(
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     ))
     .unwrap();
 
-    let mut child = Command::new(repo().join("examples/agent-hooks/claude-code/kv-cli-audit.sh"))
+    let mut child = Command::new(repo().join("examples/agent-hooks/claude-code/kov-audit.sh"))
         .current_dir(project)
         .env("PATH", path)
         .env("CLAUDE_PROJECT_DIR", project)
@@ -181,7 +181,7 @@ fn findings_reach_the_agent_on_stderr_with_values_redacted() {
     let lines: Vec<&str> = hook.stderr.lines().collect();
     assert_eq!(
         lines.first(),
-        Some(&"kv-cli audit found 13 errors, 6 warnings in samples/deploy.py:"),
+        Some(&"kov audit found 13 errors, 6 warnings in samples/deploy.py:"),
         "{}",
         hook.stderr
     );
@@ -208,7 +208,7 @@ fn findings_reach_the_agent_on_stderr_with_values_redacted() {
 
     // Each credential finding is followed by its detail line. The value
     // assigned on the flagged line, its last string literal, never reaches
-    // the agent; its length does, as kv-cli prints it.
+    // the agent; its length does, as kov prints it.
     let source = String::from_utf8(source).unwrap();
     let source_lines: Vec<&str> = source.lines().collect();
     let mut credentials = 0;
@@ -238,9 +238,9 @@ fn findings_reach_the_agent_on_stderr_with_values_redacted() {
     assert_unchanged(&dir, &file, &before);
 }
 
-/// A file kv-cli has no reader for: exit 0 and nothing, like a clean file.
+/// A file kov has no reader for: exit 0 and nothing, like a clean file.
 #[test]
-fn a_file_kv_cli_does_not_read_tells_the_agent_nothing() {
+fn a_file_kov_does_not_read_tells_the_agent_nothing() {
     if !jq_available() {
         return;
     }

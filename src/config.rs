@@ -100,7 +100,7 @@ impl FrameworkConfig {
 }
 
 /// KV003: hardcoded warehouses, catalogs, buckets, cluster IDs and endpoints.
-/// Report-only - `kv-cli fix` never rewrites these.
+/// Report-only - `kov fix` never rewrites these.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InfraConfig {
@@ -152,7 +152,7 @@ fn is_true(b: &bool) -> bool {
 }
 
 /// KV004: a function whose name does not match a naming rule. Report-only:
-/// `kv-cli fix` never renames a function, because a rename breaks every
+/// `kov fix` never renames a function, because a rename breaks every
 /// caller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -230,7 +230,7 @@ pub struct SqlConfig {
         skip_serializing_if = "SqlConfig::paths_are_default"
     )]
     pub paths: Vec<String>,
-    /// Parse with this dialect only. At `generic`, the default, kv-cli tries
+    /// Parse with this dialect only. At `generic`, the default, kov tries
     /// the generic dialect and then each supported dialect in turn.
     #[serde(default, skip_serializing_if = "SqlDialect::is_generic")]
     pub dialect: SqlDialect,
@@ -492,10 +492,10 @@ impl Default for ScanConfig {
 #[serde(deny_unknown_fields)]
 pub struct RequiredParameter {
     pub name: String,
-    /// Type annotation rendered by `kv-cli fix`, e.g. `str`.
+    /// Type annotation rendered by `kov fix`, e.g. `str`.
     #[serde(default)]
     pub annotation: Option<String>,
-    /// Default value expression rendered by `kv-cli fix`, e.g. `"dev"`.
+    /// Default value expression rendered by `kov fix`, e.g. `"dev"`.
     /// A parameter without a default is inserted as required.
     #[serde(default)]
     pub default: Option<String>,
@@ -1339,7 +1339,7 @@ pub fn describe_problems(file: &Path, problems: &[Problem]) -> String {
     out
 }
 
-/// Does this parameter render - as `kv-cli fix` would write it - as exactly
+/// Does this parameter render - as `kov fix` would write it - as exactly
 /// one Python parameter named `name`? Checked by parsing it in a signature,
 /// so whatever passes here is code `fix` can safely insert, and a default
 /// such as `1, y=2` (two parameters) or `"dev  # x` (a comment that eats the
@@ -1406,18 +1406,18 @@ fn locate(raw: Option<&str>, key: &str, value: &str, nth: usize) -> Option<usize
     hits.nth(nth)
 }
 
-/// The commented template written by `kv-cli init`.
+/// The commented template written by `kov init`.
 ///
 /// The first line points editors that support it (VS Code's YAML extension,
 /// JetBrains via schema mapping) at the JSON Schema for this exact release, so
 /// a typo or a wrong type is flagged as it is typed.
 pub const DEFAULT_CONTRACT_YAML: &str = concat!(
     "# yaml-language-server: $schema=",
-    "https://raw.githubusercontent.com/kovallent/kv-cli/v",
+    "https://raw.githubusercontent.com/kovallent/kovallent/v",
     env!("CARGO_PKG_VERSION"),
     "/schema/contract.v1.json\n",
     r#"# .kovallent.yaml - Kovallent parameter contract
-# Checked by `kv-cli audit`; repaired by `kv-cli fix`.
+# Checked by `kov audit`; repaired by `kov fix`.
 version: 1
 
 # Which files participate in the audit.
@@ -1453,7 +1453,7 @@ scan:
     - "**/.kovallent.yaml"
 
 # Every in-scope function must declare these parameters.
-# `annotation` and `default` are the text `kv-cli fix` inserts.
+# `annotation` and `default` are the text `kov fix` inserts.
 parameters:
   - name: target_environment
     annotation: str
@@ -1585,7 +1585,7 @@ secrets:
 # owns (never given contract parameters), credential shapes, and infrastructure
 # identifiers - all scoped to files where the framework is actually used.
 # Available: dbt, polars, flink, databricks, snowpark, airflow.
-# Run `kv-cli frameworks`.
+# Run `kov frameworks`.
 frameworks:
   # "auto" detects each framework per file from its imports. Naming frameworks
   # explicitly applies them to every scanned file instead.
@@ -1677,7 +1677,7 @@ sql:
   # Also report two-part schema.table names written as literals.
   two_part_names: false
 
-# Behaviour of `kv-cli fix`.
+# Behaviour of `kov fix`.
 fix:
   insert_missing_parameters: true
   externalize_secrets: true
@@ -1923,7 +1923,7 @@ mod tests {
         assert_eq!(c.fingerprint(), Contract::default().fingerprint());
     }
 
-    /// The fingerprint of a fresh `kv-cli init`: the built-in defaults plus
+    /// The fingerprint of a fresh `kov init`: the built-in defaults plus
     /// `secrets.detectors: 2`. It moves only when the template's meaning
     /// does; the built-in default (`a6edcff00199c1cf`) never moves with it.
     const INIT_FINGERPRINT: &str = "4bc0fc3192e4e992";

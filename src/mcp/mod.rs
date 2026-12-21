@@ -1,4 +1,4 @@
-//! `kv-cli mcp`: kv-cli's tools for AI coding agents, over the Model Context
+//! `kov mcp`: kov's tools for AI coding agents, over the Model Context
 //! Protocol (ADR 0006).
 //!
 //! JSON-RPC 2.0 over stdin and stdout, one message per line; stdout carries
@@ -39,23 +39,23 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 const UNSUPPORTED_VERSION: i64 = -32022;
 
-const INSTRUCTIONS: &str = "kv-cli checks Python, notebooks, config files and dbt SQL models \
+const INSTRUCTIONS: &str = "kov checks Python, notebooks, config files and dbt SQL models \
 against the repository's .kovallent.yaml contract. Every result is a local check, not the gate: \
-whether a change passes is decided only by kv-cli's exit code in CI, against a contract \
+whether a change passes is decided only by kov's exit code in CI, against a contract \
 fingerprint pinned there. No tool changes the contract or the baseline, and flagged \
 credentials are always redacted. A baselined finding is existing debt, not a pass. To fix: fix_preview, review the diff, then fix_apply with its preview_id.";
 
 fn server_info() -> Value {
-    json!({ "name": "kv-cli", "title": "kv-cli", "version": env!("CARGO_PKG_VERSION") })
+    json!({ "name": "kov", "title": "kov", "version": env!("CARGO_PKG_VERSION") })
 }
 
 /// Serve until stdin closes.
 pub fn run() -> Result<u8, String> {
-    // Tool results carry kv-cli's own output; it must have no colour codes.
+    // Tool results carry kov's own output; it must have no colour codes.
     colored::control::set_override(false);
     let workspace = Workspace::from_cwd()?;
     eprintln!(
-        "kv-cli mcp {}: MCP {MODERN} (and {LEGACY}) on stdio, workspace {}",
+        "kov mcp {}: MCP {MODERN} (and {LEGACY}) on stdio, workspace {}",
         env!("CARGO_PKG_VERSION"),
         workspace
             .roots()
@@ -98,7 +98,7 @@ pub fn run() -> Result<u8, String> {
                     Ok(other) => backlog.push_back(other),
                     Err(_) => {
                         eprintln!(
-                            "kv-cli mcp: the client didn't answer roots/list; using the \
+                            "kov mcp: the client didn't answer roots/list; using the \
                              working directory as the workspace"
                         );
                         server.give_up_roots();
@@ -353,7 +353,7 @@ impl Server {
     /// Ask a legacy client for its roots (2025-11-25 `roots/list`).
     fn request_roots(&mut self) -> Outcome {
         self.requests_sent += 1;
-        let id = format!("kv-cli-roots-{}", self.requests_sent);
+        let id = format!("kov-roots-{}", self.requests_sent);
         if let Some(l) = &mut self.legacy {
             l.roots = Roots::Pending(id.clone());
         }
@@ -374,7 +374,7 @@ impl Server {
             Some(uris) => Roots::Known(base.with_client_roots(&uris)),
             None => {
                 eprintln!(
-                    "kv-cli mcp: the client's roots/list answer had no roots; using the \
+                    "kov mcp: the client's roots/list answer had no roots; using the \
                      working directory as the workspace"
                 );
                 Roots::NotOffered

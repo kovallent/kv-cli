@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-/// The file `kv-cli baseline write` writes, next to the contract.
+/// The file `kov baseline write` writes, next to the contract.
 pub const BASELINE_FILE: &str = ".kovallent-baseline.json";
 
 /// The baseline format this build reads and writes.
@@ -169,7 +169,7 @@ impl Baseline {
             Some(v) if v == u64::from(BASELINE_VERSION) => {}
             Some(v) => {
                 return Err(format!(
-                    "version {v} is not one this kv-cli reads (it reads version {BASELINE_VERSION})"
+                    "version {v} is not one this kov reads (it reads version {BASELINE_VERSION})"
                 ))
             }
             None => return Err("no \"version\"".into()),
@@ -182,7 +182,7 @@ impl Baseline {
                 let at = format!("{list}[{i}]");
                 check_fingerprint(&format!("{at}.fingerprint"), &e.fingerprint)?;
                 if !CODES.contains(&e.code.as_str()) {
-                    return Err(format!("{at}.code: {:?} is not a kv-cli rule", e.code));
+                    return Err(format!("{at}.code: {:?} is not a kov rule", e.code));
                 }
                 if e.count == 0 {
                     return Err(format!("{at}.count must be at least 1"));
@@ -474,7 +474,7 @@ mod tests {
             ("{}".to_string(), "no \"version\""),
             ("not json".to_string(), "not valid JSON"),
             (good.replace("\"count\":2", "\"count\":0"), "at least 1"),
-            (good.replace("\"KV001\"", "\"KV009\""), "not a kv-cli rule"),
+            (good.replace("\"KV001\"", "\"KV009\""), "not a kov rule"),
             (
                 good.replace(
                     "jobs/a.py\",\"symbol\":\"run\"",

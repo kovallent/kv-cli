@@ -45,10 +45,10 @@ jobs:
       - name: Homebrew formula
         run: |
           for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
-            printf '%064d  kv-cli-%s.tar.gz\n' 0 "$t"
+            printf '%064d  kovallent-%s.tar.gz\n' 0 "$t"
           done > SHA256SUMS
-          packaging/homebrew/formula.sh 0.0.0 SHA256SUMS > kv-cli.rb
-          ruby -c kv-cli.rb
+          packaging/homebrew/formula.sh 0.0.0 SHA256SUMS > kovallent.rb
+          ruby -c kovallent.rb
 
   # The agent hook examples are scripts people copy into their own
   # repositories as they are (docs/agent-hooks.md); tests/agent_hooks.rs runs

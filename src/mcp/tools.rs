@@ -38,7 +38,7 @@ impl ToolResult {
     /// The check couldn't run, or was refused. `structured` says why too.
     fn error(message: String) -> Self {
         Self {
-            structured: json!({ "error": message, "kv_cli_version": VERSION }),
+            structured: json!({ "error": message, "kov_version": VERSION }),
             text: message,
             is_error: true,
         }
@@ -52,7 +52,7 @@ struct AuditArgs {
     /// the workspace root.
     #[serde(default)]
     paths: Vec<String>,
-    /// Treat warnings as gating, as `kv-cli audit --strict` does. Default:
+    /// Treat warnings as gating, as `kov audit --strict` does. Default:
     /// false.
     #[serde(default)]
     strict: bool,
@@ -106,7 +106,7 @@ struct ToolDef {
     uses_workspace: bool,
 }
 
-const AUDIT_DESCRIPTION: &str = "Audit files with kv-cli, as `kv-cli audit --format json` does, \
+const AUDIT_DESCRIPTION: &str = "Audit files with kov, as `kov audit --format json` does, \
 under the repository's .kovallent.yaml contract: missing contract parameters (KV001), hardcoded \
 credentials (KV002), pinned infrastructure (KV003) and function naming (KV004). Returns the JSON \
 payload (schema v1) unchanged, plus `exit_code` and `verdict`: PASS (0), FAIL (1) or TOOL ERROR \
@@ -115,10 +115,10 @@ it is never compared with the contract fingerprint pinned in CI, so `run.contrac
 always null and `run.contract_drift` always false - that means \"not checked\", not \"no drift\". \
 The same holds for the baseline pin: `run.baseline_expected` is always null, `run.baseline_drift` \
 always false and `run.drift_kind` always null. When .kovallent-baseline.json sits beside the \
-contract, it is applied read-only, as `kv-cli audit --baseline` applies it: a finding it records \
+contract, it is applied read-only, as `kov audit --baseline` applies it: a finding it records \
 has `baselined: true` and doesn't gate. A baselined finding is existing debt the repository has \
 accepted for now, not a pass - it is still a finding. Findings silenced by an in-code marker are \
-listed in `run.suppressions`. Whether a change passes is decided only by kv-cli's exit code in \
+listed in `run.suppressions`. Whether a change passes is decided only by kov's exit code in \
 CI. Flagged values are redacted.";
 
 const TOOLS: &[ToolDef] = &[
@@ -134,7 +134,7 @@ const TOOLS: &[ToolDef] = &[
         name: "explain",
         title: "Explain a rule",
         description: "A rule's reference - what it catches, how to fix it, how to suppress it - \
-            as `kv-cli explain <code>` prints it. Codes: KV001, KV002, KV003, KV004.",
+            as `kov explain <code>` prints it. Codes: KV001, KV002, KV003, KV004.",
         schema: input_schema::<ExplainArgs>,
         writes: false,
         uses_workspace: false,
@@ -143,7 +143,7 @@ const TOOLS: &[ToolDef] = &[
         name: "contract_show",
         title: "Show the contract",
         description: "The effective .kovallent.yaml contract, every inherited default marked, \
-            and its fingerprint, as `kv-cli contract show` prints them. Read-only: no tool \
+            and its fingerprint, as `kov contract show` prints them. Read-only: no tool \
             changes the contract.",
         schema: input_schema::<NoArgs>,
         writes: false,
@@ -153,7 +153,7 @@ const TOOLS: &[ToolDef] = &[
         name: "contract_check",
         title: "Check the contract",
         description: "Validate the .kovallent.yaml contract and list each problem with its \
-            line, as `kv-cli contract check` does: exit code 0 when valid, 2 when not.",
+            line, as `kov contract check` does: exit code 0 when valid, 2 when not.",
         schema: input_schema::<NoArgs>,
         writes: false,
         uses_workspace: true,
@@ -162,7 +162,7 @@ const TOOLS: &[ToolDef] = &[
         name: "frameworks",
         title: "List framework profiles",
         description: "The built-in framework profiles and what each contributes, as \
-            `kv-cli frameworks` lists them.",
+            `kov frameworks` lists them.",
         schema: input_schema::<NoArgs>,
         writes: false,
         uses_workspace: false,
@@ -170,9 +170,9 @@ const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "fix_preview",
         title: "Preview fixes",
-        description: "Preview the standard fixes `kv-cli fix` would make to the given files or \
+        description: "Preview the standard fixes `kov fix` would make to the given files or \
             folders: missing contract parameters added, hardcoded credentials moved to \
-            os.environ. Returns a unified diff built from the same fix plan `kv-cli fix` would \
+            os.environ. Returns a unified diff built from the same fix plan `kov fix` would \
             apply, with flagged values redacted; the `manual:` items fix leaves for a person; \
             and a `preview_id`. Writes nothing. Pass the preview_id to fix_apply within 10 \
             minutes; it works once.",
@@ -184,7 +184,7 @@ const TOOLS: &[ToolDef] = &[
         name: "fix_apply",
         title: "Apply a previewed fix",
         description: "Apply one preview from fix_preview, given only its preview_id. Writes \
-            exactly the previewed files and changes, with .kvbak backups as `kv-cli fix` makes \
+            exactly the previewed files and changes, with .kvbak backups as `kov fix` makes \
             them, and only if none of those files, nor the contract, has changed since the \
             preview and the fix planned again matches it. Otherwise it refuses and writes \
             nothing: call fix_preview again. Never touches .kovallent.yaml.",
@@ -369,7 +369,7 @@ fn audit(args: AuditArgs, ws: &Workspace, flagged: &mut Vec<Flagged>) -> ToolRes
                 "verdict": "TOOL ERROR",
                 "exit_code": crate::EXIT_ERROR,
                 "error": e,
-                "kv_cli_version": VERSION,
+                "kov_version": VERSION,
             });
             ToolResult {
                 text: compact(&structured),
@@ -387,7 +387,7 @@ fn explain(args: ExplainArgs) -> ToolResult {
             json!({
                 "code": args.code.to_ascii_uppercase(),
                 "reference": page,
-                "kv_cli_version": VERSION,
+                "kov_version": VERSION,
             }),
         ),
         Err(e) => ToolResult::error(format!("invalid arguments: {e}")),
@@ -399,7 +399,7 @@ fn explain(args: ExplainArgs) -> ToolResult {
 fn command_output(output: Result<(String, u8), String>) -> ToolResult {
     match output {
         Ok((text, code)) => ToolResult {
-            structured: json!({ "exit_code": code, "output": text, "kv_cli_version": VERSION }),
+            structured: json!({ "exit_code": code, "output": text, "kov_version": VERSION }),
             text,
             is_error: code == crate::EXIT_ERROR,
         },
@@ -528,7 +528,7 @@ fn fix_preview(
         "preview_id": preview_id,
         "expires_in_seconds": preview_id.as_ref().map(|_| previews.ttl().as_secs()),
         "contract_sha256": plan.fingerprint,
-        "kv_cli_version": VERSION,
+        "kov_version": VERSION,
         "files": files,
         "diff": diffs,
         "manual": plan.manual,
@@ -660,7 +660,7 @@ fn fix_apply(args: FixApplyArgs, ws: &Workspace, previews: &mut PreviewStore) ->
         "credentials_externalized": externalized,
         "warnings": warnings,
         "contract_sha256": plan.fingerprint,
-        "kv_cli_version": VERSION,
+        "kov_version": VERSION,
     });
     ToolResult::ok(text, structured)
 }

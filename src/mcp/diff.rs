@@ -3,7 +3,7 @@
 //! A diff's removed line is exactly where a credential would leak, so each
 //! side is rebuilt first with every span the audit flags replaced by its
 //! redaction, and only then diffed. The flagged spans come from the same
-//! audit `kv-cli audit` runs, over the old source and over the planned one.
+//! audit `kov audit` runs, over the old source and over the planned one.
 
 use crate::audit::{redact, Engine, Finding, FindingKind, Flagged};
 use crate::python;

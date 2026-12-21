@@ -1,4 +1,4 @@
-//! The machine-readable payload: `kv-cli audit --format json`.
+//! The machine-readable payload: `kov audit --format json`.
 //!
 //! These types are the wire contract. `schema/findings.v1.json` is generated
 //! from them, so the document cannot drift from the code.
@@ -16,8 +16,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// human-readable string: a syntax error is a claim about the *code* - the
 /// file exists and was read, but only a partial parse was possible, which may
 /// itself hide findings. An unreadable file is a claim about the *tool run* -
-/// kv-cli could not open it at all, which is not a matter of degree. A file
-/// not analysed is a claim about *coverage* - kv-cli was given a file it has
+/// kov could not open it at all, which is not a matter of degree. A file
+/// not analysed is a claim about *coverage* - kov was given a file it has
 /// no reader for, so nothing in it was checked, and nothing is wrong with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -25,14 +25,14 @@ pub enum SkipReason {
     SyntaxError,
     /// A dbt SQL model that no dialect parses, or whose Jinja can't be
     /// neutralised. Read through its tokens instead; handled like
-    /// `syntax_error`. Usually kv-cli's limit, not the author's syntax.
+    /// `syntax_error`. Usually kov's limit, not the author's syntax.
     SqlNotParsed,
     Unreadable,
-    /// A file kv-cli was given but has no reader for, named on the command
+    /// A file kov was given but has no reader for, named on the command
     /// line or matched by a custom `scan.include`: a `.sql` file that is not
-    /// a dbt model, or a file type kv-cli does not read. Nothing in it was
+    /// a dbt model, or a file type kov does not read. Nothing in it was
     /// checked, and `detail` says why. A warning that never gates, even
-    /// under `--strict`: the file is not broken, it is outside what kv-cli
+    /// under `--strict`: the file is not broken, it is outside what kov
     /// covers.
     NotAnalysed,
 }
@@ -52,7 +52,7 @@ pub struct SkippedFile {
     /// file is always an error: there is no lenient reading of "the tool
     /// could not check this file". `not_analysed` is the one exception to
     /// `--strict`: a warning that never gates, because the file is not
-    /// broken, just not one kv-cli reads.
+    /// broken, just not one kov reads.
     #[serde(serialize_with = "ser_severity")]
     #[schemars(with = "String")]
     pub severity: Severity,
@@ -92,7 +92,7 @@ impl SkippedFile {
         }
     }
 
-    /// A named file kv-cli has no reader for. `why` names what it is, such
+    /// A named file kov has no reader for. `why` names what it is, such
     /// as "not under a dbt project's model or snapshot paths".
     pub fn not_analysed(path: String, why: String) -> Self {
         Self {
@@ -132,7 +132,7 @@ pub enum FileStatus {
     Skipped,
 }
 
-/// How much of a file kv-cli could check.
+/// How much of a file kov could check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileAnalysis {
@@ -152,7 +152,7 @@ pub enum FileAnalysis {
     /// partial parse or its tokens. Also listed in `skipped`.
     Partial,
     /// Nothing in the file was checked: it could not be read
-    /// (`unreadable`), or kv-cli has no reader for it (`not_analysed`). Also
+    /// (`unreadable`), or kov has no reader for it (`not_analysed`). Also
     /// listed in `skipped`.
     #[serde(rename = "none")]
     NotRead,
@@ -350,7 +350,7 @@ pub struct RunMeta {
     pub baseline_drift: bool,
     /// Baseline entries the run no longer produces, in files it scanned, with
     /// `count` the number of occurrences fewer than the baseline allows.
-    /// `kv-cli baseline write --prune` removes them.
+    /// `kov baseline write --prune` removes them.
     #[serde(default)]
     pub baseline_resolved: Vec<crate::baseline::Entry>,
     /// Whether a suppression the baseline doesn't record gated the run.
@@ -596,7 +596,7 @@ mod tests {
 
     /// **The freeze.** The committed document is generated from the Rust types,
     /// so a field rename, a reordering, or a type change makes this fail with a
-    /// visible diff. Regenerate deliberately with `kv-cli schema >` the path
+    /// visible diff. Regenerate deliberately with `kov schema >` the path
     /// below - never by editing the document, which is a description, not a
     /// source.
     #[test]

@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises PostgreSQL syntax: DISTINCT ON, :: casts, jsonb ->> access,
 -- aggregate FILTER (WHERE ...), INTERVAL literals and generate_series.
 with events as (

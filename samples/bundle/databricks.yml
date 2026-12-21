@@ -1,5 +1,5 @@
 # A Databricks asset bundle. A bundle declares what varies between targets,
-# under `targets:` and `variables:`, so kv-cli reports infrastructure pinned
+# under `targets:` and `variables:`, so kov reports infrastructure pinned
 # anywhere else in it (KV003). Nothing in this file is reported.
 bundle:
   name: orders

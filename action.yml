@@ -1,20 +1,20 @@
-name: Kovallent kv-cli gate
-description: Gate a pull request on kv-cli's exit code, with annotations, a job summary and an optional report upload.
+name: Kovallent gate
+description: Gate a pull request on kov's exit code, with annotations, a job summary and an optional report upload.
 author: Kovallent
 
 branding:
   icon: shield
   color: blue
 
-# The gate is kv-cli's own exit code, computed on the runner from the
+# The gate is kov's own exit code, computed on the runner from the
 # repository's contract. No server is consulted, so the gate keeps working
 # when the Kovallent service is down or absent. See docs/ci.md.
 
 inputs:
   version:
     description: >
-      kv-cli release to run, e.g. v0.7.0. Defaults to the tag this Action is
-      used at (`uses: kovallent/kv-cli@<tag>`). Required when the Action is
+      kov release to run, e.g. v0.7.0. Defaults to the tag this Action is
+      used at (`uses: kovallent/kovallent@<tag>`). Required when the Action is
       referenced by commit SHA, branch or local path.
     required: false
     default: ''
@@ -26,7 +26,7 @@ inputs:
     description: >
       Fingerprint the contract must have, normally an organization variable
       such as `vars.KOVALLENT_CONTRACT_SHA`. Passed through even when empty: an
-      empty value makes kv-cli exit 2, so a gate whose variable was never set
+      empty value makes kov exit 2, so a gate whose variable was never set
       fails instead of passing.
     required: true
   strict:
@@ -47,7 +47,7 @@ inputs:
       Fingerprint the baseline must have, normally a repository variable such
       as `vars.KOVALLENT_BASELINE_SHA`. Required when `baseline` is set, and
       passed through even when empty: with `baseline` set, an empty value
-      makes kv-cli exit 2, as for `expect-contract`.
+      makes kov exit 2, as for `expect-contract`.
     required: false
     default: ''
   upload-url:
@@ -58,25 +58,25 @@ inputs:
     required: false
     default: ''
   working-directory:
-    description: Directory to run kv-cli in.
+    description: Directory to run kov in.
     required: false
     default: '.'
 
 outputs:
   exit-code:
-    description: "kv-cli's exit code: 0 compliant, 1 findings, 2 tool error, 3 drift (contract or baseline)."
+    description: "kov's exit code: 0 compliant, 1 findings, 2 tool error, 3 drift (contract or baseline)."
     value: ${{ steps.audit.outputs.exit-code }}
   verdict:
     description: 'compliant, findings, tool-error, contract-drift or baseline-drift.'
     value: ${{ steps.audit.outputs.verdict }}
   report:
-    description: Path to the JSON report. Empty file when kv-cli exited before writing one.
+    description: Path to the JSON report. Empty file when kov exited before writing one.
     value: ${{ steps.audit.outputs.report }}
 
 runs:
   using: composite
   steps:
-    - name: Install kv-cli
+    - name: Install kov
       id: install
       shell: bash
       env:
@@ -85,7 +85,7 @@ runs:
         ACTION_REF: ${{ github.action_ref }}
       run: bash "$GITHUB_ACTION_PATH/action/install.sh"
 
-    - name: Run kv-cli audit
+    - name: Run kov audit
       id: audit
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -122,12 +122,12 @@ runs:
         REPORT: ${{ steps.audit.outputs.report }}
       run: bash "$GITHUB_ACTION_PATH/action/upload.sh"
 
-    - name: Gate on kv-cli's exit code
+    - name: Gate on kov's exit code
       shell: bash
       env:
         EXIT_CODE: ${{ steps.audit.outputs.exit-code }}
       run: |
         case "$EXIT_CODE" in
-          ''|*[!0-9]*) echo "::error title=kv-cli::kv-cli did not report an exit code"; exit 2 ;;
+          ''|*[!0-9]*) echo "::error title=kov::kov did not report an exit code"; exit 2 ;;
         esac
         exit "$EXIT_CODE"

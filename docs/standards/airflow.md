@@ -19,7 +19,7 @@ parameters: []
 
 secrets:
   # The 12 built-in credential shapes, plus Azure storage keys, Databricks tokens
-  # and SendGrid keys: the set `kv-cli init` writes.
+  # and SendGrid keys: the set `kov init` writes.
   detectors: 2
 
 infrastructure:
@@ -48,7 +48,7 @@ To require `target_environment` on your own helpers, and on nothing else, use th
 ```yaml
 version: 1
 
-# Required on run_* and load_* helpers. `kv-cli fix` adds it where missing.
+# Required on run_* and load_* helpers. `kov fix` adds it where missing.
 parameters:
   - name: target_environment
     annotation: str
@@ -80,13 +80,13 @@ Fingerprint, used verbatim: `2f610224d9e0e4e7`.
 
 ## What the Airflow profile adds
 
-kv-cli applies its built-in Airflow profile to every file that imports `airflow`
-(`kv-cli frameworks` lists it). With these presets that means:
+kov applies its built-in Airflow profile to every file that imports `airflow`
+(`kov frameworks` lists it). With these presets that means:
 
 | In your DAG code | What happens |
 | --- | --- |
-| `@dag`, `@task_group`, `@setup`, `@teardown`, `@asset`, `@dataset` | Exempt from KV001, whatever the function's name: Airflow calls them, so kv-cli never changes their signatures. |
-| `@task` | Governed, but report-only. With KV001 on, a missing parameter is reported, but `kv-cli fix` never adds it, since a task's arguments come from the DAG and an inserted default would never change. |
+| `@dag`, `@task_group`, `@setup`, `@teardown`, `@asset`, `@dataset` | Exempt from KV001, whatever the function's name: Airflow calls them, so kov never changes their signatures. |
+| `@task` | Governed, but report-only. With KV001 on, a missing parameter is reported, but `kov fix` never adds it, since a task's arguments come from the DAG and an inserted default would never change. |
 | `run_backfill()`, `load_orders()` | With KV001 on, required to take `target_environment`. |
 | `conn_id="warehouse_prod"`, `pool=`, `queue=`, `LANDING_BUCKET = "…"` | KV003, as an error. |
 | `"s3://acme-prod/…"` | KV003 (`object_store_uri`), in any Python file. |

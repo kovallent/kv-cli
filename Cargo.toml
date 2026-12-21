@@ -1,13 +1,20 @@
 [package]
-name = "kv-cli"
-version = "0.17.1"
+name = "kovallent"
+version = "0.18.0"
 edition = "2021"
 description = "Kovallent parameter-contract linter for Python codebases"
 license = "MIT"
 
 [[bin]]
-name = "kv-cli"
+name = "kov"
 path = "src/main.rs"
+
+# `kovallent`, the package name, as a command: a launcher that runs the `kov`
+# beside it. It is what `uvx kovallent` and `pipx run kovallent` look for,
+# and the MCP Registry starts the server with `uvx kovallent mcp`.
+[[bin]]
+name = "kovallent"
+path = "src/bin/kovallent.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

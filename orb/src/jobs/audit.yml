@@ -1,5 +1,5 @@
 description: >
-  Check out the code and run the `audit` command. kv-cli's exit code is the
+  Check out the code and run the `audit` command. kov's exit code is the
   job's result, so make this job a required status check to block merges.
 
 docker:
@@ -10,9 +10,9 @@ docker:
 parameters:
   version:
     type: string
-    default: v0.17.1
+    default: v0.18.0
     description: >
-      kv-cli release to run, for example v0.11.0. Defaults to the release this
+      kov release to run, for example v0.11.0. Defaults to the release this
       version of the orb was published with.
   paths:
     type: string
@@ -29,7 +29,7 @@ parameters:
     description: >
       Name of the environment variable holding the fingerprint the contract
       must have, such as KOVALLENT_CONTRACT_SHA. Keep it where pull-request
-      authors cannot edit it. An unset or empty variable makes kv-cli exit 2,
+      authors cannot edit it. An unset or empty variable makes kov exit 2,
       so a gate whose variable was never set fails instead of passing.
   baseline:
     type: string
@@ -46,7 +46,7 @@ parameters:
     description: >
       Name of the environment variable holding the fingerprint the baseline
       must have, such as KOVALLENT_BASELINE_SHA; required when baseline is
-      set. With baseline set, an unset or empty variable makes kv-cli exit 2.
+      set. With baseline set, an unset or empty variable makes kov exit 2.
 
 steps:
   - checkout

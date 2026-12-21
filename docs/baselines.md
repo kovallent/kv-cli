@@ -1,4 +1,4 @@
-# Baselines: adopting kv-cli on a repository with existing findings
+# Baselines: adopting kov on a repository with existing findings
 
 A gate that fails every pull request on findings nobody in it introduced gets switched off. A baseline records the findings a repository already has, so the gate fails only on new ones while the existing debt stays visible and keeps counting. [ADR 0007](adr/0007-suppressions-and-baselines.md) has the decisions and the alternatives behind this page.
 
@@ -7,28 +7,28 @@ A gate that fails every pull request on findings nobody in it introduced gets sw
 From the repository root, where `.kovallent.yaml` is (or will be):
 
 ```bash
-kv-cli baseline write
-git add .kovallent-baseline.json && git commit -m "Record kv-cli's existing findings"
-kv-cli audit --strict --baseline .kovallent-baseline.json --expect-baseline <fingerprint>
+kov baseline write
+git add .kovallent-baseline.json && git commit -m "Record kov's existing findings"
+kov audit --strict --baseline .kovallent-baseline.json --expect-baseline <fingerprint>
 ```
 
-`baseline write` audits the whole tree as `kv-cli audit` does, writes `.kovallent-baseline.json` beside the contract (or in the directory it was given, when there is no contract), and prints the file's fingerprint. This is its output on a copy of `samples/`:
+`baseline write` audits the whole tree as `kov audit` does, writes `.kovallent-baseline.json` beside the contract (or in the directory it was given, when there is no contract), and prints the file's fingerprint. This is its output on a copy of `samples/`:
 
 ```text
-kv-cli baseline write  .kovallent-baseline.json  26 files
+kov baseline write  .kovallent-baseline.json  26 files
   · contract a6edcff00199c1cf
   · findings: 56 (KV001 15, KV002 24, KV003 17) in 56 entries
   · suppressions: 1 (KV002 1) in 1 entry
   · a new file
 WROTE .kovallent-baseline.json
   fingerprint d22f0c3e21a2675a
-  pin it: kv-cli audit --baseline .kovallent-baseline.json --expect-baseline d22f0c3e21a2675a
+  pin it: kov audit --baseline .kovallent-baseline.json --expect-baseline d22f0c3e21a2675a
 ```
 
 And the audit that follows, with every finding baselined:
 
 ```text
-kv-cli audit  built-in defaults (run `kv-cli init`)  27 files
+kov audit  built-in defaults (run `kov init`)  27 files
   · contract a6edcff00199c1cf
   · baseline d22f0c3e21a2675a  .kovallent-baseline.json
   · frameworks: airflow (1), databricks (1), dbt (1), flink (1), polars (1), snowpark (1)
@@ -97,10 +97,10 @@ BASELINE DRIFT the local baseline is not the one this repository pins
 When a baselined finding is fixed, its entry is resolved. Resolved entries don't fail the run; text output reports them on a line of their own:
 
 ```text
-  · resolved: 3, run kv-cli baseline write --prune
+  · resolved: 3, run kov baseline write --prune
 ```
 
-`kv-cli baseline write --prune` drops entries the run no longer produces and lowers counts to what it has. It only removes: it never adds an entry or raises a count, so it can't adopt a new finding. It needs an existing baseline, and it prints the new fingerprint to pin.
+`kov baseline write --prune` drops entries the run no longer produces and lowers counts to what it has. It only removes: it never adds an entry or raises a count, so it can't adopt a new finding. It needs an existing baseline, and it prints the new fingerprint to pin.
 
 Until the baseline is pruned, a fixed finding that comes back within its count is accepted. Prune regularly.
 
@@ -108,7 +108,7 @@ Until the baseline is pruned, a fixed finding that comes back within its count i
 
 A baseline changes what gates, never what is true. A baselined finding keeps its severity and stays in the report's `findings[]`, and the scope counts, `run.errors`, `run.warnings` and each file's status are what they would be without a baseline.
 
-That is deliberate. The compliance rate the Kovallent control plane shows is computed from the uploaded report: of the functions in scope (less report-only ones), the share without an error-severity KV001 finding. It doesn't read `baselined`. A baselined KV001 is still a function that doesn't take `target_environment`, and a baselined KV002 is still a credential in the code. If a baseline raised the rate, writing one would look like fixing everything, and the rate would stop measuring the code. `kv-cli audit --baseline` passing means "nothing new"; the rate says how much is left.
+That is deliberate. The compliance rate the Kovallent control plane shows is computed from the uploaded report: of the functions in scope (less report-only ones), the share without an error-severity KV001 finding. It doesn't read `baselined`. A baselined KV001 is still a function that doesn't take `target_environment`, and a baselined KV002 is still a credential in the code. If a baseline raised the rate, writing one would look like fixing everything, and the rate would stop measuring the code. `kov audit --baseline` passing means "nothing new"; the rate says how much is left.
 
 ## Suppressions and the baseline
 
@@ -120,7 +120,7 @@ A marker added later to a baselined finding is a new suppression, not a match, a
 
 ## Locally and in agents: `--changed-since`
 
-`kv-cli audit --changed-since origin/main` audits only the files changed since the merge base with that ref, including uncommitted and untracked files. It says so: the verdict ends `(changed files only)`, as in `FAIL 2 errors, 0 warnings (changed files only)`, and the payload records `run.scoped_to` with the merge base it used. When the contract, a `dbt_project.yml` or a `databricks.yml` changed, it audits the whole tree instead, because those decide how other files are judged. With `--baseline`, resolved entries are reported only for the files it audited. A ref that doesn't resolve, a directory outside git or a shallow clone without the merge base is exit `2`.
+`kov audit --changed-since origin/main` audits only the files changed since the merge base with that ref, including uncommitted and untracked files. It says so: the verdict ends `(changed files only)`, as in `FAIL 2 errors, 0 warnings (changed files only)`, and the payload records `run.scoped_to` with the merge base it used. When the contract, a `dbt_project.yml` or a `databricks.yml` changed, it audits the whole tree instead, because those decide how other files are judged. With `--baseline`, resolved entries are reported only for the files it audited. A ref that doesn't resolve, a directory outside git or a shallow clone without the merge base is exit `2`.
 
 It is for quick local and agent runs. The CI wrappers never pass it: the gate audits the whole tree, with a baseline. `baseline write` refuses it, since a baseline is a snapshot of the whole tree.
 

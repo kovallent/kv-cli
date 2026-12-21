@@ -1,4 +1,4 @@
-//! kv-cli - Kovallent parameter-contract linter for Python codebases.
+//! kov - Kovallent parameter-contract linter for Python codebases.
 
 mod audit;
 mod baseline;
@@ -38,7 +38,7 @@ use std::process::ExitCode;
 /// |------|---------|
 /// | 0    | compliant - nothing to report |
 /// | 1    | findings - this change does not satisfy the contract |
-/// | 2    | tool error - kv-cli could not complete the run |
+/// | 2    | tool error - kov could not complete the run |
 /// | 3    | drift (contract or baseline) - the run was not judged by the pinned contract or the pinned baseline |
 ///
 /// Drift is deliberately not folded into 1: "this developer's code is
@@ -52,7 +52,7 @@ const EXIT_FINDINGS: u8 = 1;
 const EXIT_ERROR: u8 = 2;
 const EXIT_DRIFT: u8 = 3;
 
-/// Each rule's reference page, compiled in so `kv-cli explain` works offline.
+/// Each rule's reference page, compiled in so `kov explain` works offline.
 /// The same files are the rule pages on GitHub (`docs/rules/`).
 const RULES: [(&str, &str); 4] = [
     ("KV001", include_str!("../docs/rules/KV001.md")),
@@ -62,9 +62,9 @@ const RULES: [(&str, &str); 4] = [
 ];
 
 const STAR_CTA: &str =
-    "If kv-cli caught something useful, a star helps: https://github.com/kovallent/kv-cli";
+    "If kov caught something useful, a star helps: https://github.com/kovallent/kovallent";
 
-// Where the kv-cli editor extension is listed: the VS Code Marketplace, for
+// Where the Kovallent editor extension is listed: the VS Code Marketplace, for
 // VS Code, and Open VSX, for Cursor. Macros, so `--help` can build its text
 // with `concat!` from the same strings `init` prints.
 macro_rules! extension_marketplace_url {
@@ -79,13 +79,13 @@ macro_rules! extension_open_vsx_url {
 }
 
 /// What `init` says about the editor extension: only what it does. It runs
-/// the user's own kv-cli when a file is saved; it installs nothing.
+/// the user's own kov when a file is saved; it installs nothing.
 const EXTENSION_LINE: &str =
-    "In your editor: the kv-cli extension for VS Code and Cursor shows findings as you save.";
+    "In your editor: the Kovallent extension for VS Code and Cursor shows findings as you save.";
 
 #[derive(Parser)]
 #[command(
-    name = "kv-cli",
+    name = "kov",
     version,
     about = "Enforce Kovallent parameter contracts across Python codebases",
     long_about = None,
@@ -96,7 +96,7 @@ const EXTENSION_LINE: &str =
         "  2  tool error\n",
         "  3  drift (contract or baseline; see --expect-contract, --expect-baseline)\n",
         "\n",
-        "In your editor: the kv-cli extension for VS Code and Cursor runs these checks on save.\n",
+        "In your editor: the Kovallent extension for VS Code and Cursor runs these checks on save.\n",
         "  VS Code: ",
         extension_marketplace_url!(),
         "\n",
@@ -104,9 +104,9 @@ const EXTENSION_LINE: &str =
         extension_open_vsx_url!(),
         "\n",
         "\n",
-        "Use with AI agents: `kv-cli mcp` serves these checks to Claude Code, Cursor,\n",
+        "Use with AI agents: `kov mcp` serves these checks to Claude Code, Cursor,\n",
         "VS Code and other MCP clients. Setup:\n",
-        "  https://github.com/kovallent/kv-cli/blob/main/docs/mcp.md"
+        "  https://github.com/kovallent/kovallent/blob/main/docs/mcp.md"
     )
 )]
 struct Cli {
@@ -122,9 +122,9 @@ struct Cli {
 enum Command {
     /// Write a default `.kovallent.yaml` parameter contract.
     #[command(after_help = "Examples:\n  \
-        kv-cli init                 write ./.kovallent.yaml\n  \
-        kv-cli init --path svc/     write svc/.kovallent.yaml\n  \
-        kv-cli contract show        print every rule now in effect")]
+        kov init                 write ./.kovallent.yaml\n  \
+        kov init --path svc/     write svc/.kovallent.yaml\n  \
+        kov contract show        print every rule now in effect")]
     Init {
         /// Directory to write the contract into.
         #[arg(short, long, default_value = ".")]
@@ -137,17 +137,17 @@ enum Command {
     /// Scan Python, notebooks and config files for contract violations,
     /// hardcoded credentials and pinned infrastructure.
     #[command(after_help = "Examples:\n  \
-        kv-cli audit                          scan the current folder\n  \
-        kv-cli audit src/ dags/etl.py         scan some paths only\n  \
-        kv-cli audit --strict                 fail on warnings too (CI)\n  \
-        kv-cli audit --show-clean             list the clean files too, with their scope\n  \
-        kv-cli audit --format json > out.json machine-readable payload\n  \
-        kv-cli audit --baseline .kovallent-baseline.json\n                                      \
+        kov audit                          scan the current folder\n  \
+        kov audit src/ dags/etl.py         scan some paths only\n  \
+        kov audit --strict                 fail on warnings too (CI)\n  \
+        kov audit --show-clean             list the clean files too, with their scope\n  \
+        kov audit --format json > out.json machine-readable payload\n  \
+        kov audit --baseline .kovallent-baseline.json\n                                      \
         gate on findings the baseline doesn't record\n  \
-        kv-cli audit --changed-since origin/main\n                                      \
+        kov audit --changed-since origin/main\n                                      \
         audit only this branch's changed files\n\n\
         Exit codes: 0 compliant, 1 findings, 2 tool error, 3 drift (contract or baseline).\n\
-        Run `kv-cli explain KV001` for what a rule checks and how to fix it.")]
+        Run `kov explain KV001` for what a rule checks and how to fix it.")]
     Audit {
         /// Files or directories to scan.
         #[arg(default_value = ".")]
@@ -180,7 +180,7 @@ enum Command {
         /// Actions organization variable, or later a server-issued hash.
         #[arg(long, value_name = "SHA")]
         expect_contract: Option<String>,
-        /// Baseline file written by `kv-cli baseline write`. A finding it
+        /// Baseline file written by `kov baseline write`. A finding it
         /// records, within its count, is reported as baselined and doesn't
         /// gate; anything beyond it gates as usual. Never discovered: only the
         /// file named here is applied.
@@ -216,12 +216,12 @@ enum Command {
     /// Print the JSON payload schema that this build emits.
     Schema,
 
-    /// Write the baseline file that `kv-cli audit --baseline` reads.
+    /// Write the baseline file that `kov audit --baseline` reads.
     #[command(after_help = "Examples:\n  \
-        kv-cli baseline write           snapshot today's findings\n  \
-        kv-cli baseline write --prune   drop the entries that are fixed\n\n\
+        kov baseline write           snapshot today's findings\n  \
+        kov baseline write --prune   drop the entries that are fixed\n\n\
         The file is .kovallent-baseline.json, beside the contract. Pin the\n\
-        fingerprint it prints with `kv-cli audit --expect-baseline`.")]
+        fingerprint it prints with `kov audit --expect-baseline`.")]
     Baseline {
         #[command(subcommand)]
         action: BaselineAction,
@@ -239,9 +239,9 @@ enum Command {
     /// Apply the standard fixes: insert missing contract parameters and move
     /// hardcoded credentials to environment variables.
     #[command(after_help = "Examples:\n  \
-        kv-cli fix --dry-run        show what would change, write nothing\n  \
-        kv-cli fix                  fix the current folder\n  \
-        kv-cli fix samples/a.py     fix one file\n\n\
+        kov fix --dry-run        show what would change, write nothing\n  \
+        kov fix                  fix the current folder\n  \
+        kov fix samples/a.py     fix one file\n\n\
         Each changed file is backed up to <file>.kvbak first. Hardcoded\n\
         parameter defaults and names that break a naming rule (KV004) are\n\
         listed as `manual:` items, never rewritten. Pinned infrastructure\n\
@@ -262,7 +262,7 @@ enum Command {
         no_backup: bool,
     },
 
-    /// Serve kv-cli's checks to AI coding agents over the Model Context
+    /// Serve kov's checks to AI coding agents over the Model Context
     /// Protocol, on stdin and stdout.
     #[command(
         after_help = "An MCP client starts this for you; it reads JSON-RPC on stdin and\n\
@@ -270,14 +270,14 @@ enum Command {
         Tools: audit, explain, contract_show, contract_check, frameworks,\n\
         fix_preview, fix_apply. No tool edits the contract or reads the CI pin.\n\n\
         Setup for Claude Code, Cursor and VS Code:\n  \
-        https://github.com/kovallent/kv-cli/blob/main/docs/mcp.md"
+        https://github.com/kovallent/kovallent/blob/main/docs/mcp.md"
     )]
     Mcp,
 
     /// Explain a rule: what it catches, how to fix it, how to suppress it.
     #[command(after_help = "Examples:\n  \
-        kv-cli explain              list the rules\n  \
-        kv-cli explain KV002        show one rule's reference")]
+        kov explain              list the rules\n  \
+        kov explain KV002        show one rule's reference")]
     Explain {
         /// Rule code, e.g. KV002. Omit to list every rule.
         code: Option<String>,
@@ -338,7 +338,24 @@ enum Format {
     Sarif,
 }
 
+/// The name this binary had before 0.18.0. A `kv-cli` that is this binary
+/// (Homebrew links one for a while) still works, with a note on stderr.
+const LEGACY_NAME: &str = "kv-cli";
+
+/// Was this binary started under its old name?
+fn invoked_as_legacy_name(argv0: Option<&std::ffi::OsStr>) -> bool {
+    argv0
+        .map(Path::new)
+        .and_then(Path::file_stem)
+        .is_some_and(|stem| stem == LEGACY_NAME)
+}
+
 fn main() -> ExitCode {
+    if invoked_as_legacy_name(std::env::args_os().next().as_deref()) {
+        eprintln!(
+            "note: kv-cli is now kov (package: kovallent). Run `kov`; the `kv-cli` name will be removed in a later release."
+        );
+    }
     let cli = Cli::parse();
     if cli.no_color || std::env::var_os("NO_COLOR").is_some() {
         colored::control::set_override(false);
@@ -517,7 +534,7 @@ fn cmd_init(dir: &Path, force: bool) -> Result<u8, String> {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    println!("\nNext: {}", "kv-cli audit".cyan());
+    println!("\nNext: {}", "kov audit".cyan());
     // The editor extension, mentioned here and in `--help` only: `init` is run
     // by a person, once per repository, where audit, fix and the rest run in
     // CI logs and pre-commit on every commit. It replaces the star line for
@@ -556,7 +573,7 @@ fn file_kind(path: &Path) -> FileKind {
     }
 }
 
-/// Why kv-cli has no reader for `file`, for its `not_analysed` detail.
+/// Why kov has no reader for `file`, for its `not_analysed` detail.
 fn not_analysed_detail(engine: &Engine, file: &Path, project: &Path) -> String {
     if sql::discover::is_sql(file) {
         if let Some(why) = sql::discover::why_not_model(engine, file, project) {
@@ -565,10 +582,10 @@ fn not_analysed_detail(engine: &Engine, file: &Path, project: &Path) -> String {
     }
     match file.extension() {
         Some(e) => format!(
-            "kv-cli has no reader for .{} files",
+            "kov has no reader for .{} files",
             e.to_string_lossy().to_lowercase()
         ),
-        None => "kv-cli has no reader for files without an extension".to_string(),
+        None => "kov has no reader for files without an extension".to_string(),
     }
 }
 
@@ -661,7 +678,7 @@ fn cmd_contract_check(files: &[PathBuf], config: Option<&Path>) -> Result<u8, St
     Ok(code)
 }
 
-/// What `kv-cli contract check` prints, and its exit code: 0 when every
+/// What `kov contract check` prints, and its exit code: 0 when every
 /// contract is valid, 2 when any is not.
 fn contract_check_output(
     files: &[PathBuf],
@@ -675,7 +692,7 @@ fn contract_check_output(
                 return Ok((
                     format!(
                         "no {CONTRACT_FILE} found from here up; the built-in defaults apply \
-                         (fingerprint {}) - run `kv-cli init` to write one\n",
+                         (fingerprint {}) - run `kov init` to write one\n",
                         Contract::default().fingerprint()
                     ),
                     EXIT_OK,
@@ -715,7 +732,7 @@ fn cmd_contract_show(config: Option<&Path>) -> Result<u8, String> {
     Ok(code)
 }
 
-/// What `kv-cli contract show` prints, and its exit code: the effective
+/// What `kov contract show` prints, and its exit code: the effective
 /// contract with its fingerprint, or the problems that stop it loading.
 fn contract_show_output(config: Option<&Path>, start: &Path) -> Result<(String, u8), String> {
     let (source, raw, contract) = match contract_file(config, start)? {
@@ -796,7 +813,7 @@ fn cmd_explain(code: Option<&str>) -> Result<u8, String> {
         }
         println!(
             "\n{}",
-            "run `kv-cli explain <code>` for what a rule checks and how to fix it".dimmed()
+            "run `kov explain <code>` for what a rule checks and how to fix it".dimmed()
         );
         return Ok(EXIT_OK);
     };
@@ -804,7 +821,7 @@ fn cmd_explain(code: Option<&str>) -> Result<u8, String> {
     Ok(EXIT_OK)
 }
 
-/// A rule's reference page, as `kv-cli explain <code>` prints it.
+/// A rule's reference page, as `kov explain <code>` prints it.
 fn rule_reference(code: &str) -> Result<&'static str, String> {
     RULES
         .iter()
@@ -856,7 +873,7 @@ fn cmd_frameworks() -> Result<u8, String> {
     Ok(EXIT_OK)
 }
 
-/// What `kv-cli frameworks` prints.
+/// What `kov frameworks` prints.
 fn frameworks_output() -> String {
     use std::fmt::Write;
     let mut out = String::new();
@@ -913,7 +930,7 @@ fn frameworks_output() -> String {
         out,
         "{}",
         "Signatures a framework owns are never given contract parameters:\n\
-         the framework calls them, so kv-cli must not change how."
+         the framework calls them, so kov must not change how."
             .dimmed()
     );
     out
@@ -1048,12 +1065,12 @@ fn read_source(path: &Path) -> Result<String, String> {
 /// Why a file could not be read, phrased for whoever has to fix it.
 ///
 /// Source must be UTF-8. Python accepts other encodings through a PEP 263
-/// coding line, but kv-cli does not decode them: a file it cannot read as
+/// coding line, but kov does not decode them: a file it cannot read as
 /// written is reported as unreadable - which always gates - rather than
 /// guessed at, since a wrong guess could hide exactly what the scan is for.
 fn read_error(e: &std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::InvalidData {
-        "not valid UTF-8 - kv-cli reads UTF-8 source only; re-encode the file \
+        "not valid UTF-8 - kov reads UTF-8 source only; re-encode the file \
          (e.g. `iconv -f latin1 -t utf-8`)"
             .to_string()
     } else {
@@ -1090,7 +1107,7 @@ fn parse_expected_contract(raw: &str) -> Result<String, String> {
     parse_expected(
         "--expect-contract",
         raw,
-        "`kv-cli audit --format json` reports the current value at run.contract_sha256",
+        "`kov audit --format json` reports the current value at run.contract_sha256",
     )
 }
 
@@ -1100,7 +1117,7 @@ fn parse_expected_baseline(raw: &str) -> Result<String, String> {
     parse_expected(
         "--expect-baseline",
         raw,
-        "`kv-cli baseline write` prints the current value, and `kv-cli audit --baseline <file> \
+        "`kov baseline write` prints the current value, and `kov audit --baseline <file> \
          --format json` reports it at run.baseline_sha256",
     )
 }
@@ -1229,7 +1246,7 @@ struct RunReport<'a> {
     named_excluded: usize,
 }
 
-/// A completed audit, before it is rendered. `kv-cli audit` prints it in each
+/// A completed audit, before it is rendered. `kov audit` prints it in each
 /// format, and the MCP `audit` tool returns it: one computation, so the two
 /// can never disagree.
 struct AuditRun {
@@ -1260,7 +1277,7 @@ struct AuditRun {
     scoping: Option<Scoping>,
     symlinks_not_followed: usize,
     named_excluded: usize,
-    /// The exit code `kv-cli audit` returns for this run.
+    /// The exit code `kov audit` returns for this run.
     code: u8,
 }
 
@@ -1316,7 +1333,7 @@ fn cmd_audit(
     Ok(run.code)
 }
 
-/// `kv-cli baseline write [--prune]` (ADR 0007, decision 2): audit the whole
+/// `kov baseline write [--prune]` (ADR 0007, decision 2): audit the whole
 /// project and write `.kovallent-baseline.json` beside the contract.
 fn cmd_baseline_write(
     dir: &Path,
@@ -1370,7 +1387,7 @@ fn cmd_baseline_write(
             .ok_or_else(|| {
                 format!(
                     "--prune needs an existing baseline, and {} does not exist; run \
-                     `kv-cli baseline write` first",
+                     `kov baseline write` first",
                     tidy_path(&file).display()
                 )
             })?
@@ -1384,7 +1401,7 @@ fn cmd_baseline_write(
     let shown = tidy_path(&file).display().to_string();
     println!(
         "{} {}  {}  {} file{}",
-        "kv-cli".bold(),
+        "kov".bold(),
         "baseline write".cyan().bold(),
         shown.dimmed(),
         run.files.len(),
@@ -1435,7 +1452,7 @@ fn cmd_baseline_write(
     }
     if !run.skipped.is_empty() {
         println!(
-            "  {} {} skipped file{} not baselined: a file kv-cli could not fully read always \
+            "  {} {} skipped file{} not baselined: a file kov could not fully read always \
              gates on its own terms",
             "\u{b7}".dimmed(),
             run.skipped.len(),
@@ -1447,8 +1464,7 @@ fn cmd_baseline_write(
     println!("  fingerprint {}", fingerprint.bold());
     println!(
         "{}",
-        format!("  pin it: kv-cli audit --baseline {shown} --expect-baseline {fingerprint}")
-            .dimmed()
+        format!("  pin it: kov audit --baseline {shown} --expect-baseline {fingerprint}").dimmed()
     );
     Ok(EXIT_OK)
 }
@@ -1541,7 +1557,7 @@ fn run_audit(paths: &[PathBuf], opts: &AuditOptions) -> Result<AuditRun, String>
                     files.retain(|f| f.canonicalize().is_ok_and(|c| changed.files.contains(&c)));
                     if files.is_empty() && named_excluded == 0 {
                         return Err(format!(
-                            "no files to audit: nothing kv-cli would audit under {} changed \
+                            "no files to audit: nothing kov would audit under {} changed \
                              since {refname} (merge base {}); a run that checks nothing \
                              cannot pass",
                             paths
@@ -1632,7 +1648,7 @@ fn run_audit(paths: &[PathBuf], opts: &AuditOptions) -> Result<AuditRun, String>
     // Skipped files join on the same terms as findings: their severity is
     // intrinsic (a syntax error is a warning, an unreadable file is always an
     // error), and --strict promotes warnings to gating either way. No file can
-    // pass the gate by virtue of having failed to be analysed. A file kv-cli
+    // pass the gate by virtue of having failed to be analysed. A file kov
     // has no reader for never gates: it isn't broken, just not covered. A
     // baselined finding never gates; a new suppression does when asked to.
     let skip_gating = skipped.iter().filter(|s| s.gates(strict)).count();
@@ -1819,7 +1835,7 @@ fn audit_file(
     let rel = audit::normalize_path(base, file);
     let is_model = is_sql_model(file, sql_models);
     let kind = file_kind(file);
-    // Decided before reading: a file kv-cli has no reader for is never
+    // Decided before reading: a file kov has no reader for is never
     // parsed as anything, so it is listed rather than misread as Python.
     if !is_model && matches!(kind, FileKind::NoReader) {
         let why = not_analysed_detail(engine, file, base);
@@ -2118,11 +2134,11 @@ fn drift_notice(r: &RunReport) -> Option<sarif::Drift> {
 fn print_text(findings: &[Finding], r: &RunReport) {
     let contract_label = match r.contract_path {
         Some(p) => tidy_path(p).display().to_string(),
-        None => "built-in defaults (run `kv-cli init`)".to_string(),
+        None => "built-in defaults (run `kov init`)".to_string(),
     };
     println!(
         "{} {}  {}  {} file{}",
-        "kv-cli".bold(),
+        "kov".bold(),
         "audit".cyan().bold(),
         contract_label.dimmed(),
         r.files.len(),
@@ -2142,7 +2158,7 @@ fn print_text(findings: &[Finding], r: &RunReport) {
                 "\u{b7}".dimmed(),
                 format!(
                     "the baseline was taken against contract {}, not this one; \
-                     rewrite it with `kv-cli baseline write`",
+                     rewrite it with `kov baseline write`",
                     b.contract_sha256
                 )
                 .yellow()
@@ -2390,7 +2406,7 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         let resolved: usize = b.resolved.iter().map(|e| e.count).sum();
         if resolved > 0 {
             println!(
-                "  {} resolved: {resolved}, run kv-cli baseline write --prune",
+                "  {} resolved: {resolved}, run kov baseline write --prune",
                 "\u{b7}".dimmed()
             );
         }
@@ -2504,10 +2520,7 @@ fn print_text(findings: &[Finding], r: &RunReport) {
             // `fix` acts on findings; it cannot help a run that failed only
             // because a file could not be read.
             if !fresh.is_empty() {
-                println!(
-                    "{}",
-                    "run `kv-cli fix` to apply the standard fixes".dimmed()
-                );
+                println!("{}", "run `kov fix` to apply the standard fixes".dimmed());
             }
         } else {
             println!("{} {summary}{gate_note}{scoped}", "PASS".green().bold());
@@ -2515,7 +2528,7 @@ fn print_text(findings: &[Finding], r: &RunReport) {
         if let Some(code) = fresh.iter().map(|f| f.code).min() {
             println!(
                 "{}",
-                format!("run `kv-cli explain {code}` for what a rule checks and how to fix it")
+                format!("run `kov explain {code}` for what a rule checks and how to fix it")
                     .dimmed()
             );
         }
@@ -2618,7 +2631,7 @@ struct FixOutcome {
     credentials_externalized: usize,
 }
 
-/// Everything `fix` would do, worked out without writing anything. `kv-cli
+/// Everything `fix` would do, worked out without writing anything. `kov
 /// fix` prints it and writes it; the MCP `fix_preview` tool shows it as a
 /// diff and `fix_apply` writes it - the same plan either way.
 struct FixPlan {
@@ -2630,7 +2643,7 @@ struct FixPlan {
     changes: Vec<FileFix>,
     /// What `fix` lists for a person to do, as `manual:` items.
     manual: Vec<String>,
-    /// Files kv-cli has no reader for: never parsed, so never rewritten.
+    /// Files kov has no reader for: never parsed, so never rewritten.
     not_analysed: Vec<String>,
 }
 
@@ -2791,7 +2804,7 @@ fn cmd_fix(
 
     println!(
         "{} {}{}",
-        "kv-cli".bold(),
+        "kov".bold(),
         "fix".cyan().bold(),
         if dry_run {
             "  (dry run)".yellow()
@@ -2873,7 +2886,7 @@ fn cmd_fix(
             if total_changes == 1 { "" } else { "s" },
             if changed_files == 1 { "" } else { "s" }
         );
-        println!("{}", "review the diff, then re-run `kv-cli audit`".dimmed());
+        println!("{}", "review the diff, then re-run `kov audit`".dimmed());
     }
 
     for line in credential_warnings(externalized, &credential_backups, &plan.backup_suffix) {
@@ -2925,7 +2938,7 @@ fn credential_warnings(externalized: usize, backups: &[PathBuf], suffix: &str) -
 /// Write `contents` to `backup` unless a backup is already there.
 ///
 /// An existing backup is never overwritten: it holds the source as it was
-/// before kv-cli first touched it, and a second `fix` run would otherwise
+/// before kov first touched it, and a second `fix` run would otherwise
 /// replace it with already-rewritten code - losing the only copy of the
 /// original. `create_new` makes the check and the create one step. Returns
 /// whether a backup was written.
@@ -3001,6 +3014,27 @@ mod tests {
     /// The editor extension stays out of the star line: one prompt per run,
     /// and only `init` and `--help` mention the extension.
     #[test]
+    fn the_old_name_is_recognised_from_argv0_only() {
+        use std::ffi::OsStr;
+        for legacy in ["kv-cli", "/usr/local/bin/kv-cli", "C:/tools/kv-cli.exe"] {
+            assert!(invoked_as_legacy_name(Some(OsStr::new(legacy))), "{legacy}");
+        }
+        for current in [
+            "kov",
+            "/opt/homebrew/bin/kov",
+            "kov.exe",
+            "kv-cli-wrapper",
+            "kv",
+        ] {
+            assert!(
+                !invoked_as_legacy_name(Some(OsStr::new(current))),
+                "{current}"
+            );
+        }
+        assert!(!invoked_as_legacy_name(None));
+    }
+
+    #[test]
     fn the_star_line_is_not_the_extension_prompt() {
         assert!(!STAR_CTA.contains("kv-cli-vscode"));
         assert!(!STAR_CTA.contains("extension"));
@@ -3020,7 +3054,7 @@ mod tests {
 
     #[test]
     fn json_and_schema_count_as_machine_output() {
-        let cli = |args: &[&str]| Cli::parse_from(["kv-cli"].iter().chain(args)).command;
+        let cli = |args: &[&str]| Cli::parse_from(["kov"].iter().chain(args)).command;
         assert!(emits_machine_output(&cli(&["schema"])));
         assert!(emits_machine_output(&cli(&["audit", "--format", "json"])));
         assert!(!emits_machine_output(&cli(&["audit"])));
@@ -3075,7 +3109,7 @@ mod tests {
         assert_eq!(
             first,
             format!(
-                "# yaml-language-server: $schema=https://raw.githubusercontent.com/kovallent/kv-cli/v{}/schema/contract.v1.json",
+                "# yaml-language-server: $schema=https://raw.githubusercontent.com/kovallent/kovallent/v{}/schema/contract.v1.json",
                 env!("CARGO_PKG_VERSION")
             )
         );

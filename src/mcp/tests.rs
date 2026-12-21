@@ -42,7 +42,7 @@ fn meta() -> Value {
     json!({
         VERSION_KEY: MODERN,
         CAPABILITIES_KEY: {},
-        "io.modelcontextprotocol/clientInfo": { "name": "kv-cli-tests", "version": "0" },
+        "io.modelcontextprotocol/clientInfo": { "name": "kov-tests", "version": "0" },
     })
 }
 
@@ -82,7 +82,7 @@ impl Session {
             json!({
                 "protocolVersion": LEGACY,
                 "capabilities": capabilities,
-                "clientInfo": { "name": "kv-cli-tests", "version": "0" },
+                "clientInfo": { "name": "kov-tests", "version": "0" },
             }),
         );
         assert_eq!(init["result"]["protocolVersion"], LEGACY);
@@ -531,7 +531,7 @@ fn apply_writes_exactly_the_preview_with_backups_like_fix() {
         std::fs::read(root.join("credentials.py")).unwrap(),
         untouched
     );
-    // What `kv-cli fix` writes, byte for byte.
+    // What `kov fix` writes, byte for byte.
     let cli = fixture("exact-cli");
     let (_, plan) = crate::plan_fix(&[cli.join("deploy.py")], None).unwrap();
     assert_eq!(
@@ -545,7 +545,7 @@ fn apply_writes_exactly_the_preview_with_backups_like_fix() {
 // --- tool results -------------------------------------------------------------
 
 #[test]
-fn audit_verdicts_are_kv_clis_own() {
+fn audit_verdicts_are_kovs_own() {
     let root = fixture("verdicts");
     std::fs::write(root.join("clean.py"), "def helper(x):\n    return x\n").unwrap();
     std::fs::create_dir_all(root.join("empty")).unwrap();
@@ -701,7 +701,7 @@ fn a_modern_session_discovers_and_lists() {
     let d = s.request("server/discover", json!({}));
     assert_eq!(d["result"]["supportedVersions"], json!([MODERN, LEGACY]));
     assert_eq!(d["result"]["resultType"], "complete");
-    assert_eq!(d["result"]["_meta"][SERVER_INFO_KEY]["name"], "kv-cli");
+    assert_eq!(d["result"]["_meta"][SERVER_INFO_KEY]["name"], "kov");
     let l = s.request("tools/list", json!({}));
     assert_eq!(l["result"]["tools"].as_array().unwrap().len(), 7);
     assert_eq!(l["result"]["cacheScope"], "public");
@@ -735,7 +735,7 @@ fn version_negotiation() {
         json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "0" } }),
     );
     assert_eq!(r["result"]["protocolVersion"], LEGACY);
-    assert_eq!(r["result"]["serverInfo"]["name"], "kv-cli");
+    assert_eq!(r["result"]["serverInfo"]["name"], "kov");
     assert!(s
         .send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
         .is_empty());

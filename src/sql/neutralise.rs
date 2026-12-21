@@ -1,6 +1,6 @@
 //! Jinja neutralisation: dbt model text in, plain SQL of the same shape out.
 //!
-//! kv-cli can't render Jinja: rendering needs `dbt compile`, the project's
+//! kov can't render Jinja: rendering needs `dbt compile`, the project's
 //! packages and often a warehouse. So each tag is replaced by something a SQL
 //! parser accepts, byte for byte in place, and every newline stays where it
 //! was. A position in the output is the same byte offset, and the same line,

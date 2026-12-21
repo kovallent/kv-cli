@@ -1,7 +1,7 @@
 # MCP schemas
 
 The official JSON Schemas of the two Model Context Protocol revisions
-`kv-cli mcp` speaks (ADR 0006, decision 6), vendored so the MCP tests can
+`kov mcp` speaks (ADR 0006, decision 6), vendored so the MCP tests can
 validate every message the server sends, offline:
 
 | File | Revision | SHA-256 |

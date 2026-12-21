@@ -553,8 +553,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "kv-cli"
-version = "0.17.1"
+name = "kovallent"
+version = "0.18.0"
 dependencies = [
  "clap",
  "colored",

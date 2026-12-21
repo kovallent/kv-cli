@@ -3,11 +3,11 @@
 //!
 //! Every file is generated at test time, so nothing large or token-shaped is
 //! committed. Labels follow the corpus rules and are stated here by a person,
-//! not derived from kv-cli:
+//! not derived from kov:
 //!
 //! - **Credentials are reported wherever they sit**, broken code included.
 //!   A credential in a file that does not parse is still in the repository.
-//!   Only an unreadable (non-UTF-8) file is exempt, since kv-cli reports the
+//!   Only an unreadable (non-UTF-8) file is exempt, since kov reports the
 //!   whole file instead of guessing at its encoding.
 //! - **References are never credentials**: `{{ env_var('X') }}`, `${X}` and
 //!   broken templates that hold no literal. A literal inside Jinja, such as
@@ -23,7 +23,7 @@
 
 use super::{expand, Case, Truth};
 
-/// A file kv-cli should list in `run.skipped` with this reason.
+/// A file kov should list in `run.skipped` with this reason.
 pub const SKIP_SYNTAX: &str = "skip:syntax_error";
 pub const SKIP_UNREADABLE: &str = "skip:unreadable";
 

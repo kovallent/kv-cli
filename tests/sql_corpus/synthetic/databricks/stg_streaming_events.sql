@@ -1,4 +1,4 @@
--- SYNTHETIC: written for kv-cli's SQL corpus, not taken from any project.
+-- SYNTHETIC: written for kov's SQL corpus, not taken from any project.
 -- Exercises Databricks syntax: a streaming table that reads files with
 -- STREAM read_files(...) and named arguments (=>), from a Volumes path that
 -- varies by target.
