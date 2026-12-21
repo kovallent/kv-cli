@@ -1,4 +1,4 @@
-# Run kov after every agent edit (client hooks)
+# Run Kovallent after every agent edit (client hooks)
 
 [`kov mcp`](mcp.md) answers only the tools an agent chooses to call. A client hook is different: the agent's client runs it after every file the agent edits, whether or not the agent cooperates. The hook below runs `kov audit` on the file the agent just changed and hands the findings back to the agent, so a hardcoded credential or a missing contract parameter is in front of the agent the moment it writes it, not at review.
 
@@ -15,7 +15,7 @@
 | Agent hook (this page) | After every file edit the agent makes | The agent sees the findings for the file it just changed, without asking | Whoever controls the agent's settings: removing the entry, or `disableAllHooks` |
 | [`kov mcp`](mcp.md) | When the agent calls a tool | Audits, rule pages and fix previews when the agent asks for them | The agent, by not calling it |
 | [pre-commit](../README.md#pre-commit) | On `git commit` | No commit with findings, on a machine that has the hook installed | Anyone, with `git commit --no-verify` |
-| [CI](ci.md) | On every pull request | **The gate**: kov's exit code, with the pinned contract and, optionally, a pinned baseline | Only whoever can edit the workflow; protect it with code-owner review and a required check |
+| [CI](ci.md) | On every pull request | **The gate**: Kovallent's exit code, with the pinned contract and, optionally, a pinned baseline | Only whoever can edit the workflow; protect it with code-owner review and a required check |
 
 Only CI is a gate. The other three are early warnings: each makes a failing pull request less likely, and none can make a pull request pass.
 
@@ -76,9 +76,9 @@ Each part follows the hooks reference:
 - **The matcher.** `Edit|Write|NotebookEdit` names the three tools that edit files. A matcher of only letters, digits, `_`, `-`, spaces, `,` and `|` is an "exact string, or list of exact strings separated by `|` or `,`", not a regular expression, so it matches those three tools and nothing else.
 - **The edited path.** Claude Code passes the tool call as JSON on the hook's stdin. `tool_input` holds the tool's arguments: `Edit` and `Write` name the file in `tool_input.file_path`, which "is always absolute", and `NotebookEdit` names it in `tool_input.notebook_path`. The script reads it with `jq` and audits that one file.
 - **The command.** The `args` array makes Claude Code run the script directly rather than through a shell, which the reference recommends for a command that uses a path placeholder. `${CLAUDE_PROJECT_DIR}` is "the project root where the session started".
-- **The exit code.** "Claude never sees stderr from a hook that exits 0." For `PostToolUse`, the reference says to "exit 2 instead so Claude sees the stderr even though the tool already ran". So the script exits `0`, silently, when kov finds nothing, and exits `2` with the findings on stderr when it finds something. It does the same, with kov's error, when kov can't check the file, for example because the agent has made `.kovallent.yaml` invalid. It exits `1` when `jq` or `kov` isn't installed: a non-blocking error, since that is for you to fix, not the agent.
+- **The exit code.** "Claude never sees stderr from a hook that exits 0." For `PostToolUse`, the reference says to "exit 2 instead so Claude sees the stderr even though the tool already ran". So the script exits `0`, silently, when Kovallent finds nothing, and exits `2` with the findings on stderr when it finds something. It does the same, with Kovallent's error, when Kovallent can't check the file, for example because the agent has made `.kovallent.yaml` invalid. It exits `1` when `jq` or `kov` isn't installed: a non-blocking error, since that is for you to fix, not the agent.
 
-A file kov has no reader for, such as a Markdown file, or one the contract's `scan.exclude` covers, produces nothing. A Python file kov could only partly parse is reported as not fully checked.
+A file Kovallent has no reader for, such as a Markdown file, or one the contract's `scan.exclude` covers, produces nothing. A Python file Kovallent could only partly parse is reported as not fully checked.
 
 ### What the agent sees
 
@@ -97,20 +97,20 @@ Fix the code rather than adding a kovallent:allow-* marker: every marker is repo
 This hook only reports and changed nothing. CI runs the gate.
 ```
 
-Credentials are redacted exactly as in kov's terminal output, so no value reaches the model's context or the session transcript.
+Credentials are redacted exactly as in Kovallent's terminal output, so no value reaches the model's context or the session transcript.
 
 ### Limits
 
 - **Whoever controls the agent's settings can turn it off.** Deleting the entry does it, and so does `"disableAllHooks": true` in a settings file. An organization can deploy the hook in Claude Code's managed policy settings instead: the reference says `disableAllHooks` set in user, project or local settings "can't disable those managed hooks", and `allowManagedHooksOnly` blocks every hook that isn't managed.
 - **Not every write is an edit.** The reference notes that Claude Code doesn't run a `PostToolUse` hook matching `Edit|Write` when a `Bash` command, or a process outside Claude Code, rewrites the file. Those changes reach pre-commit and CI unaudited by the hook.
-- **One file at a time.** The hook audits the file the agent edited, as kov's rules are per file. A file that is fine on its own still goes through the whole-tree audit in CI.
+- **One file at a time.** The hook audits the file the agent edited, as Kovallent's rules are per file. A file that is fine on its own still goes through the whole-tree audit in CI.
 - **Existing findings come back on every edit.** In a file with findings the agent didn't write, each edit replays them. That is deliberate (the agent is changing that file), but it is noise in a file with a lot of debt.
 
 ## Cursor
 
-kov doesn't ship a Cursor hook configuration. When this page was written, Cursor's hooks documentation couldn't be read and checked from here, and a configuration that isn't checked against the client's own documentation could quietly never run. Until one is, use the two things that work in Cursor today:
+Kovallent doesn't ship a Cursor hook configuration. When this page was written, Cursor's hooks documentation couldn't be read and checked from here, and a configuration that isn't checked against the client's own documentation could quietly never run. Until one is, use the two things that work in Cursor today:
 
 - [`kov mcp`](mcp.md#cursor), so the agent can audit, read the rules and preview fixes when it asks.
-- The Kovallent editor extension, `kovallent.kv-cli-vscode` on [Open VSX](https://open-vsx.org/extension/kovallent/kv-cli-vscode), which shows kov's findings in the editor whenever a file is saved.
+- The Kovallent editor extension, `kovallent.kv-cli-vscode` on [Open VSX](https://open-vsx.org/extension/kovallent/kv-cli-vscode), which shows Kovallent's findings in the editor whenever a file is saved.
 
 Neither runs on every agent edit the way a hook does, and neither is a gate: CI is.

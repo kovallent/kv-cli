@@ -6,4 +6,4 @@ Client-hook configurations that run `kov audit` on every file an AI coding agent
 
 Setup, how each part works, and what each layer (hook, `kov mcp`, pre-commit, CI) guarantees: [docs/agent-hooks.md](../../docs/agent-hooks.md). There is no Cursor configuration; that page says why and what to use instead.
 
-kov's CI runs ShellCheck on every script here, and [`tests/agent_hooks.rs`](../../tests/agent_hooks.rs) runs the Claude Code hook with Claude Code's documented `PostToolUse` input on a clean file, `samples/deploy.py` and a file kov doesn't read, checking the exit code, what reaches the agent and that no file changes.
+Kovallent's CI runs ShellCheck on every script here, and [`tests/agent_hooks.rs`](../../tests/agent_hooks.rs) runs the Claude Code hook with Claude Code's documented `PostToolUse` input on a clean file, `samples/deploy.py` and a file Kovallent doesn't read, checking the exit code, what reaches the agent and that no file changes.
