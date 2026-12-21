@@ -69,6 +69,6 @@ Fingerprint, used verbatim: `603e17d2f6e286c7`.
   [KV003](../rules/KV003.md#dbt-sql-models). To make them gate, set
   `infrastructure.severity: error`.
 - Keep `profiles.yml` out of the repository if you can (dbt reads `~/.dbt/` by default).
-  kov checks the one you commit.
+  Kovallent checks the one you commit.
 - Gate in CI with [the example workflow](workflows/kovallent.yml), and run the same checks
   on commit with [the pre-commit config](workflows/pre-commit-config.yaml).

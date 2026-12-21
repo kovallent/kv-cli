@@ -80,12 +80,12 @@ Fingerprint, used verbatim: `2f610224d9e0e4e7`.
 
 ## What the Airflow profile adds
 
-kov applies its built-in Airflow profile to every file that imports `airflow`
+Kovallent applies its built-in Airflow profile to every file that imports `airflow`
 (`kov frameworks` lists it). With these presets that means:
 
 | In your DAG code | What happens |
 | --- | --- |
-| `@dag`, `@task_group`, `@setup`, `@teardown`, `@asset`, `@dataset` | Exempt from KV001, whatever the function's name: Airflow calls them, so kov never changes their signatures. |
+| `@dag`, `@task_group`, `@setup`, `@teardown`, `@asset`, `@dataset` | Exempt from KV001, whatever the function's name: Airflow calls them, so Kovallent never changes their signatures. |
 | `@task` | Governed, but report-only. With KV001 on, a missing parameter is reported, but `kov fix` never adds it, since a task's arguments come from the DAG and an inserted default would never change. |
 | `run_backfill()`, `load_orders()` | With KV001 on, required to take `target_environment`. |
 | `conn_id="warehouse_prod"`, `pool=`, `queue=`, `LANDING_BUCKET = "…"` | KV003, as an error. |

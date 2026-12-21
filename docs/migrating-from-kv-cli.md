@@ -1,6 +1,6 @@
 # Migrating from kv-cli
 
-From 0.18.0, kv-cli is **kov**: the PyPI package is `kovallent` and the command is `kov`. The
+From 0.18.0, kv-cli is **Kovallent**: the PyPI package is `kovallent` and the command is `kov`. The
 repositories moved with it, to `kovallent/kovallent`, `kovallent/kovallent-pre-commit` and
 `kovallent/kovallent-vscode`. [ADR 0008](adr/0008-rename-to-kov.md) records why.
 

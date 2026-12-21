@@ -1,4 +1,4 @@
-# Baselines: adopting kov on a repository with existing findings
+# Baselines: adopting Kovallent on a repository with existing findings
 
 A gate that fails every pull request on findings nobody in it introduced gets switched off. A baseline records the findings a repository already has, so the gate fails only on new ones while the existing debt stays visible and keeps counting. [ADR 0007](adr/0007-suppressions-and-baselines.md) has the decisions and the alternatives behind this page.
 

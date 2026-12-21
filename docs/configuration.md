@@ -14,7 +14,7 @@ Mistakes in a contract are caught at three points, each before they can quietly 
   # yaml-language-server: $schema=https://raw.githubusercontent.com/kovallent/kovallent/v<version>/schema/contract.v1.json
   ```
 
-  **Offline or air-gapped?** kov itself never fetches the schema, but your editor follows the link. Without a route to GitHub, keep a copy beside the contract and point at that instead — regenerate it when you upgrade kov:
+  **Offline or air-gapped?** Kovallent itself never fetches the schema, but your editor follows the link. Without a route to GitHub, keep a copy beside the contract and point at that instead — regenerate it when you upgrade Kovallent:
 
   ```bash
   kov contract schema > .kovallent.schema.json
@@ -48,7 +48,7 @@ secrets:
   detectors: 2   # 1 (the default): value_patterns alone; 2: also Azure storage keys, Databricks tokens and SendGrid keys
 ```
 
-- **`1`**, the default when the key is absent: `secrets.value_patterns` alone, by default the 12 shapes kov has always shipped.
+- **`1`**, the default when the key is absent: `secrets.value_patterns` alone, by default the 12 shapes Kovallent has always shipped.
 - **`2`**: set 1, plus `azure_storage_key` (an `AccountKey=` inside an Azure Storage connection string), `databricks_pat` and `sendgrid_api_key`. `kov init` writes `detectors: 2` from 0.15.0.
 
 A set never changes after its release; new shapes come as a new set. Any other value is a contract error located to its line. The field is left out of the fingerprint at `1`, so contracts that don't mention it kept theirs; `detectors: 2` is part of the contract, so setting it changes the fingerprint. A contract with nothing but `version: 1` and `secrets.detectors: 2`, like the one `kov init` writes, has the fingerprint `4bc0fc3192e4e992`.
@@ -74,7 +74,7 @@ sql:
 
 - **`enabled`**: models are found through each `dbt_project.yml`, whatever `scan.include` says. `scan.exclude` still applies, and the project's `target-path`, `dbt_packages/` and `dbt_modules/` are never read.
 - **`paths`**: `model-paths` (dbt's `source-paths` before 1.0) and `snapshot-paths`, with dbt's defaults, `models` and `snapshots`. They are the only keys stage 1 accepts; `analysis-paths` and `test-paths` are a later stage, and the contract says so if you list them.
-- **`dialect`**: at `generic`, kov tries the generic dialect and then Snowflake, BigQuery, Databricks and Postgres, using the first that parses. Name one to parse with it alone. A model that none parses is listed as `sql_not_parsed` and checked through its tokens.
+- **`dialect`**: at `generic`, Kovallent tries the generic dialect and then Snowflake, BigQuery, Databricks and Postgres, using the first that parses. Name one to parse with it alone. A model that none parses is listed as `sql_not_parsed` and checked through its tokens.
 - **`allow_names`**: wildcards over the whole normalised name, where `*` spans dots too. Writing the list replaces the defaults, so keep the ones you still want.
 - **`two_part_names`**: off by default, because a literal schema pins a model only where schemas vary by target, as dbt's `dbt_alice` in dev and `analytics` in prod do.
 
@@ -112,7 +112,7 @@ infrastructure:
 2. Run `kov contract show`. Its second line, `# fingerprint …`, is the contract's new fingerprint.
 3. Update the pinned expected fingerprint **in the same pull request**, so the contract change and its new pin are reviewed and land together. Where the pin is an organization variable such as `KOVALLENT_CONTRACT_SHA`, whoever owns it sets the new value as that pull request merges. Wherever the pin and the contract disagree, the run reports contract drift, exit `3`, with `run.drift_kind: "contract"`. A pinned [baseline](baselines.md) is taken against the contract, so rewrite it and update its pin in the same pull request too.
 
-**Upgrading to 0.14.0.** Fingerprints do not change, but a repository with a dbt project may see **new KV003 warnings in its SQL models**. kov now reads the `.sql` files under each `dbt_project.yml`'s model and snapshot paths, and reports a hardcoded three-part relation such as `ANALYTICS_PROD.RAW.ORDERS`, a `USE WAREHOUSE` or `USE DATABASE` statement, and an object-store path in a `COPY INTO` or `LOCATION` clause. They are warnings, so nothing gates unless you run `--strict`. A model that kov can't parse is listed as skipped with reason `sql_not_parsed`, which is also a warning that gates only under `--strict`; its detail says why. Replace a relation with `{{ ref() }}` or `{{ source() }}`, move a `USE` statement's warehouse or database to the dbt target in `profiles.yml`, and pass a path in with `var()` or `env_var()`; `kov fix` lists each one. To opt out, set `sql.enabled: false`; unlike the default, that value is part of the contract, so it changes the fingerprint: re-pin `--expect-contract` if you set it.
+**Upgrading to 0.14.0.** Fingerprints do not change, but a repository with a dbt project may see **new KV003 warnings in its SQL models**. Kovallent now reads the `.sql` files under each `dbt_project.yml`'s model and snapshot paths, and reports a hardcoded three-part relation such as `ANALYTICS_PROD.RAW.ORDERS`, a `USE WAREHOUSE` or `USE DATABASE` statement, and an object-store path in a `COPY INTO` or `LOCATION` clause. They are warnings, so nothing gates unless you run `--strict`. A model that Kovallent can't parse is listed as skipped with reason `sql_not_parsed`, which is also a warning that gates only under `--strict`; its detail says why. Replace a relation with `{{ ref() }}` or `{{ source() }}`, move a `USE` statement's warehouse or database to the dbt target in `profiles.yml`, and pass a path in with `var()` or `env_var()`; `kov fix` lists each one. To opt out, set `sql.enabled: false`; unlike the default, that value is part of the contract, so it changes the fingerprint: re-pin `--expect-contract` if you set it.
 
 **Upgrading to 0.13.0.** Fingerprints do not change, but a repository with a Databricks asset bundle may see **new KV003 warnings in `databricks.yml`** and in the files its `include:` names. A value outside `targets:` and `variables:` whose key or value names infrastructure, such as a hardcoded `existing_cluster_id` or an `s3://` path in a task parameter, is now reported. They are warnings, so nothing gates unless you run `--strict`. Move the value under `targets:` or into a variable. To opt out, set `infrastructure.bundle_files: false`; unlike the default, that value is part of the contract, so it changes the fingerprint: re-pin `--expect-contract` if you set it.
 

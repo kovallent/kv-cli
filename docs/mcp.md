@@ -1,8 +1,8 @@
-# Use kov with AI coding agents (MCP)
+# Use Kovallent with AI coding agents (MCP)
 
-`kov mcp` serves kov's checks to AI coding agents - Claude Code, Cursor, VS Code and any
+`kov mcp` serves Kovallent's checks to AI coding agents - Claude Code, Cursor, VS Code and any
 other [Model Context Protocol](https://modelcontextprotocol.io) client - as tools they call
-directly, instead of running kov in a shell and parsing its text output.
+directly, instead of running Kovallent in a shell and parsing its text output.
 
 - **The same binary, the same rules.** `mcp` is a subcommand of the `kov` you already
   install from PyPI, Homebrew or the release archives, so the agent, your editor, pre-commit and
@@ -15,13 +15,13 @@ directly, instead of running kov in a shell and parsing its text output.
 
 The decisions behind it are [ADR 0006](adr/0006-mcp-server.md).
 
-The server answers only the tools an agent chooses to call. To run kov after every file the
+The server answers only the tools an agent chooses to call. To run Kovallent after every file the
 agent edits, whether it asks or not, add a client hook as well: see
 [Agent hooks](agent-hooks.md).
 
 ## Install
 
-Install kov as usual (see the [Quickstart](../README.md#quickstart)) and check that the
+Install Kovallent as usual (see the [Quickstart](../README.md#quickstart)) and check that the
 client will find it:
 
 ```bash
@@ -62,8 +62,8 @@ Everything after `--` is the command Claude Code runs. To share the server with 
 ```
 
 Claude Code asks each person to approve a project-scoped server before using it. Check the
-connection with `claude mcp get kov`. Claude Code answers kov's `roots/list` request with
-the session's launch directory and any directories added with `--add-dir`, and kov confines
+connection with `claude mcp get kov`. Claude Code answers Kovallent's `roots/list` request with
+the session's launch directory and any directories added with `--add-dir`, and Kovallent confines
 every tool to those.
 
 ### Cursor
@@ -85,7 +85,7 @@ project:
 }
 ```
 
-Cursor lists roots as supported, so kov confines its tools to the folders Cursor reports.
+Cursor lists roots as supported, so Kovallent confines its tools to the folders Cursor reports.
 
 ### VS Code
 
@@ -110,7 +110,7 @@ For Copilot, use one of its native files, which both take a top-level `mcpServer
 ```
 
 In the user file, also set `"cwd"` to the repository: VS Code's Copilot runtime may not report
-roots, and without them kov's workspace is the directory it was started in. Guided setup is
+roots, and without them Kovallent's workspace is the directory it was started in. Guided setup is
 **Chat: Open Customizations**, then **MCP Servers**, then **Add Server**.
 
 VS Code's documentation marks `.vscode/mcp.json`, with its `servers` object, as the format of the
@@ -120,14 +120,14 @@ new configurations.
 ### Any other client
 
 Configure a stdio server whose command is `kov` with the single argument `mcp`, started in your
-repository. kov speaks MCP 2026-07-28 and answers clients that open with the 2025-11-25
+repository. Kovallent speaks MCP 2026-07-28 and answers clients that open with the 2025-11-25
 `initialize` handshake (see [Protocol](#protocol)).
 
 ### Check that it works
 
-Ask the agent to run kov's `contract_show` tool. The result starts with
+Ask the agent to run Kovallent's `contract_show` tool. The result starts with
 `# effective contract:` and the contract's path, then `# fingerprint`. If it says `built-in
-defaults` where you expected your `.kovallent.yaml`, kov was started outside the repository:
+defaults` where you expected your `.kovallent.yaml`, Kovallent was started outside the repository:
 set the working directory (`cwd`) in the client's configuration.
 
 ## The tools
@@ -149,7 +149,7 @@ destructive, because it rewrites source lines.
 
 ### `audit`
 
-`verdict` is kov's own, from the exit code `kov audit` would return:
+`verdict` is Kovallent's own, from the exit code `kov audit` would return:
 
 | `verdict` | `exit_code` | `isError` | Meaning |
 | --- | --- | --- | --- |
@@ -195,9 +195,9 @@ the change: they still hold the original plaintext.
 
 ## What an agent can't do, and why
 
-kov is a gate: the contract is the policy, its fingerprint is pinned outside the repository,
-and the verdict is kov's exit code in CI ([ADR 0001](adr/0001-contract-distribution.md)). The
-server is built so an agent can't use kov to get around any of that.
+Kovallent is a gate: the contract is the policy, its fingerprint is pinned outside the repository,
+and the verdict is Kovallent's exit code in CI ([ADR 0001](adr/0001-contract-distribution.md)). The
+server is built so an agent can't use Kovallent to get around any of that.
 
 - **Change the contract or the baseline.** No tool writes `.kovallent.yaml`, runs `init`, or
   takes a contract path or an override. The server uses the contract `kov audit` would find,
@@ -209,18 +209,18 @@ server is built so an agent can't use kov to get around any of that.
   and the baseline, which live in CI.
   The pin is how a pull request that weakens the contract fails, so nothing an agent can reach
   should be able to move it.
-- **Declare a pass.** Results carry kov's own verdict, unchanged, and no tool waives,
+- **Declare a pass.** Results carry Kovallent's own verdict, unchanged, and no tool waives,
   suppresses or baselines a finding. Whatever an agent says, a pull request passes only when
-  kov exits `0` in CI.
+  Kovallent exits `0` in CI.
 - **See a credential.** Every result redacts flagged values exactly as the terminal output does,
   as `value "s3…" (<redacted>, 20 chars)`. That includes every line of a fix preview: a removed
   line that held a credential shows it redacted. Results end up in the model's context, the
-  session transcript and the provider's logs, so kov never puts a credential there. kov
+  session transcript and the provider's logs, so Kovallent never puts a credential there. Kovallent
   never fetches credentials, for agents or anyone.
 - **Read or write outside the workspace.** Every path argument must resolve inside the workspace
   after `..` and symbolic links are resolved; anything else is refused. The workspace is the
   roots the client declares or, if it declares none, the directory the server was started in. A
-  folder's symbolic links aren't followed out of the project, as in every kov run.
+  folder's symbolic links aren't followed out of the project, as in every Kovallent run.
 - **Reach the network or upload anything.** There is no tool for it, and the server makes no
   network call.
 
@@ -228,14 +228,14 @@ One limit, stated plainly: this server isn't a sandbox. An agent with its own sh
 can still edit any file, `.kovallent.yaml` and `.kovallent-baseline.json` included, or read a
 credential from a source file. What catches a weakened contract or a padded baseline is the
 pinned fingerprint in CI, which fails the run with exit `3`, drift
-([contract pinning](contract-pinning.md), [baselines](baselines.md)). The server makes sure kov itself is never the tool
+([contract pinning](contract-pinning.md), [baselines](baselines.md)). The server makes sure Kovallent itself is never the tool
 that does it.
 
 ## Protocol
 
 - **Transport.** JSON-RPC 2.0 over stdin and stdout, one message per line. stdout carries nothing
   else; diagnostics go to stderr. The server exits when stdin closes.
-- **Revisions.** kov targets MCP [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28),
+- **Revisions.** Kovallent targets MCP [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28),
   which is stateless: each request carries its protocol version in `_meta`, and the server
   implements `server/discover`. It also answers clients that open with `initialize`
   (2025-11-25 and earlier) with `2025-11-25`. A request for any other version gets
@@ -245,10 +245,10 @@ that does it.
 ## Troubleshooting
 
 - **The client can't start the server.** Use the full path to `kov` as the `command`, and
-  run `kov mcp --help` to check that your installed kov has the `mcp` command.
+  run `kov mcp --help` to check that your installed Kovallent has the `mcp` command.
 - **"outside the workspace".** The path resolves outside the workspace. Pass a path inside the
   repository, or start the server in the right folder.
-- **Results use the built-in defaults.** kov didn't find your `.kovallent.yaml` from where
+- **Results use the built-in defaults.** Kovallent didn't find your `.kovallent.yaml` from where
   it started. Set the client's working directory to the repository.
 - **"no preview" or "has changed since the preview".** Previews are single use, expire after 10
   minutes and don't survive a restart, and a file edited after the preview can't take it. Call

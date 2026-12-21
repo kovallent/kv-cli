@@ -14,8 +14,8 @@ The plain demo, `docs/media/kv-cli-demo.gif`, is a real recording.
 `docs/media/demo/record.sh` copies `docs/media/demo/project/` into a scratch
 git repository and records `docs/media/demo/session.sh` there with
 [asciinema](https://asciinema.org): each command is typed out, then run, so
-every line of output is kov's own. It then renders the GIF with
-[agg](https://github.com/asciinema/agg). Re-record it when kov's output
+every line of output is Kovallent's own. It then renders the GIF with
+[agg](https://github.com/asciinema/agg). Re-record it when Kovallent's output
 changes; the recording keeps the raw session as `docs/media/kv-cli-demo.cast`.
 
 The README shows a second cut, `docs/media/kv-cli-demo-v2.gif` (and `.mp4`, for
@@ -23,7 +23,7 @@ web pages). It records the same commands, holding each result longer, then zooms
 in on the lines that matter and captions each step.
 `docs/media/demo/record-v2.sh` records `session-v2.sh`, renders it with agg at
 twice the output size, and has `render_v2.py` follow `storyboard-v2.json`: each
-shot waits for a line of kov's real output, found by replaying the recording
+shot waits for a line of Kovallent's real output, found by replaying the recording
 through [pyte](https://github.com/selectel/pyte), so a shot follows its line
 when the output changes. ffmpeg encodes the frames, and gifsicle, when
 installed, halves the GIF. A storyboard line that no longer appears stops the
@@ -33,7 +33,7 @@ CI (`.github/workflows/ci.yml`) runs the same gate on every pull request and pus
 
 `samples/compliant.py` must always audit clean.
 
-**The labelled corpus** (`tests/corpus/`) states what kov *should* report, independently of what it does. Hand-written cases mark each expected finding with `expect: KV00n` on its line (or in a `<file>.expect` sidecar for JSON and notebooks); `matrix/names.tsv` and `matrix/values.tsv` hold labelled key names and values that are expanded across every syntactic form. Every disagreement is listed in `baseline.tsv` as a known false positive or miss, and the test fails when that list changes either way — so a regression fails, and so does an unrecorded improvement. After an intended change, run `KV_CORPUS_BLESS=1 cargo test --test corpus` and review the baseline diff. Cases write credentials as placeholders (`@@GITHUB_TOKEN@@`) that become fakes only in a temporary copy, so nothing token-shaped is committed. **Generated edge cases** (`tests/corpus/edge.rs`) add 1,212 labelled cases in 281 files, generated at test time and scored with the rest of the corpus:
+**The labelled corpus** (`tests/corpus/`) states what Kovallent *should* report, independently of what it does. Hand-written cases mark each expected finding with `expect: KV00n` on its line (or in a `<file>.expect` sidecar for JSON and notebooks); `matrix/names.tsv` and `matrix/values.tsv` hold labelled key names and values that are expanded across every syntactic form. Every disagreement is listed in `baseline.tsv` as a known false positive or miss, and the test fails when that list changes either way — so a regression fails, and so does an unrecorded improvement. After an intended change, run `KV_CORPUS_BLESS=1 cargo test --test corpus` and review the baseline diff. Cases write credentials as placeholders (`@@GITHUB_TOKEN@@`) that become fakes only in a temporary copy, so nothing token-shaped is committed. **Generated edge cases** (`tests/corpus/edge.rs`) add 1,212 labelled cases in 281 files, generated at test time and scored with the rest of the corpus:
 
 - *Malformed dbt Python models* (47 variants): truncations, unclosed brackets and docstrings, Jinja pasted into Python, merge-conflict markers, mixed tabs, smart quotes, a null byte, a Latin-1 byte, and well-formed oddities such as a BOM, CRLF, a 100,000-character line or a 2,000-call chain. Each file is labelled as a syntax error exactly when CPython 3.9 rejects it.
 - *Jinja in dbt YAML*: 23 templated values (`env_var` with and without defaults, filters, whitespace control, `{% if %}` branches, broken templates) under six profile keys, each as a double-quoted, single-quoted and plain scalar, plus Jinja statements and comments between YAML lines.
@@ -61,7 +61,7 @@ The same tag runs `.github/workflows/publish-mcp.yml`. It waits until that versi
 
 **After each PyPI publish, bump and tag the pre-commit mirror to the same version.** In [kovallent/kovallent-pre-commit](https://github.com/kovallent/kovallent-pre-commit), set `version`, the `kovallent==` pin in `pyproject.toml` and the README's `rev:` to `X.Y.Z`, then push the tag `vX.Y.Z`. Its CI fails if the four disagree. The README's pre-commit snippet here names that mirror at `rev: vX.Y.Z`, so the mirror's tag has to exist before the release is announced.
 
-**After each release, publish the CircleCI orb and the GitLab component at the same version.** Their `version` default and the pins in `docs/ci.md` name the release in `Cargo.toml` (a test fails otherwise), so version `X.Y.Z` of either installs kov `vX.Y.Z`.
+**After each release, publish the CircleCI orb and the GitLab component at the same version.** Their `version` default and the pins in `docs/ci.md` name the release in `Cargo.toml` (a test fails otherwise), so version `X.Y.Z` of either installs Kovallent `vX.Y.Z`.
 
 - **Orb:** `circleci orb pack orb/src > orb.yml`, `circleci orb validate orb.yml`, then `circleci orb publish orb.yml kovallent/kovallent@X.Y.Z`.
 - **Component:** in the GitLab component project, at the release commit, push the tag `X.Y.Z` (no `v`: the CI/CD Catalog needs a semantic version). Its tag pipeline's `release` job publishes it.

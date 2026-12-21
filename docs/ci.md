@@ -1,8 +1,8 @@
 # CI: GitHub Actions, GitLab and CircleCI
 
-`action.yml` at the root of this repository is a composite GitHub Action. It installs a released kov binary, runs `kov audit` against your repository's contract, and passes kov's exit code through as the job's result. For GitLab and CircleCI there are thin wrappers with the same behaviour: a [GitLab CI/CD component](#gitlab-cicd) and a [CircleCI orb](#circleci).
+`action.yml` at the root of this repository is a composite GitHub Action. It installs a released Kovallent binary, runs `kov audit` against your repository's contract, and passes Kovallent's exit code through as the job's result. For GitLab and CircleCI there are thin wrappers with the same behaviour: a [GitLab CI/CD component](#gitlab-cicd) and a [CircleCI orb](#circleci).
 
-**The gate is kov's own exit code, not a server's opinion.** It is computed on the runner from the code and the contract in the checkout. No Kovallent service is consulted, so the gate keeps working when the service is down or absent. Uploading the report is optional and best-effort, and it never changes the result.
+**The gate is Kovallent's own exit code, not a server's opinion.** It is computed on the runner from the code and the contract in the checkout. No Kovallent service is consulted, so the gate keeps working when the service is down or absent. Uploading the report is optional and best-effort, and it never changes the result.
 
 ## Example workflow
 
@@ -44,11 +44,11 @@ jobs:
 
 The Action is available from `v0.7.1`. `v0.7.0` and earlier tags hold no `action.yml`, so they cannot be used in `uses:`. The binary is a separate choice: the `version` input can still select an older release, such as `version: v0.6.1`.
 
-Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your contract's fingerprint: `kov contract show` prints it, and every `kov audit --format json` run reports it as `run.contract_sha256`. If the variable is unset, the expression is empty, the Action passes the empty value through, and kov exits `2`. That is deliberate: a gate whose pin was never configured fails rather than passes.
+Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your contract's fingerprint: `kov contract show` prints it, and every `kov audit --format json` run reports it as `run.contract_sha256`. If the variable is unset, the expression is empty, the Action passes the empty value through, and Kovallent exits `2`. That is deliberate: a gate whose pin was never configured fails rather than passes.
 
 ### Pinning the Action
 
-`uses: kovallent/kovallent@v0.18.0` runs the `action.yml` from that tag and, by default, the kov binary from the same release. To pin the Action by commit SHA instead, set `version`, because a SHA names no release:
+`uses: kovallent/kovallent@v0.18.0` runs the `action.yml` from that tag and, by default, the Kovallent binary from the same release. To pin the Action by commit SHA instead, set `version`, because a SHA names no release:
 
 ```yaml
       - uses: kovallent/kovallent@<full commit SHA> # v0.18.0
@@ -61,31 +61,31 @@ Set `KOVALLENT_CONTRACT_SHA` once, as an **organization** variable, to your cont
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `version` | the tag the Action is used at | kov release to install, e.g. `v0.7.0`. Required when the Action is referenced by SHA, branch or local path. |
+| `version` | the tag the Action is used at | Kovallent release to install, e.g. `v0.7.0`. Required when the Action is referenced by SHA, branch or local path. |
 | `paths` | `.` | Files or directories to audit, separated by spaces or newlines, relative to `working-directory`. |
-| `expect-contract` | *required, no default* | The fingerprint the contract must have. Passed through even when empty, which makes kov exit `2`. |
+| `expect-contract` | *required, no default* | The fingerprint the contract must have. Passed through even when empty, which makes Kovallent exit `2`. |
 | `strict` | `true` | Treat warnings as gating (`--strict`). Anything other than `true` or `false` is a tool error, so a typo cannot weaken the gate. |
 | `baseline` | *none* | A baseline file, such as `.kovallent-baseline.json`, relative to `working-directory`. Only findings and suppressions it doesn't record gate. Setting it also passes `--fail-on-new-suppressions`, which no input turns off. See [Baselines](baselines.md). |
-| `expect-baseline` | *none* | The fingerprint the baseline must have. Required when `baseline` is set: an unset or empty value then makes kov exit `2`, as for `expect-contract`. Without `baseline`, a value is refused with exit `2`. |
+| `expect-baseline` | *none* | The fingerprint the baseline must have. Required when `baseline` is set: an unset or empty value then makes Kovallent exit `2`, as for `expect-contract`. Without `baseline`, a value is refused with exit `2`. |
 | `upload-url` | *none* | HTTPS endpoint for the JSON report. See [Uploading the report](#uploading-the-report). |
-| `working-directory` | `.` | Directory to run kov in. |
+| `working-directory` | `.` | Directory to run Kovallent in. |
 
 ## Outputs
 
 | Output | Meaning |
 | --- | --- |
-| `exit-code` | kov's exit code. |
+| `exit-code` | Kovallent's exit code. |
 | `verdict` | `compliant`, `findings`, `tool-error`, `contract-drift` or `baseline-drift`. |
-| `report` | Path to the JSON report. The file is empty when kov exited before writing one. |
+| `report` | Path to the JSON report. The file is empty when Kovallent exited before writing one. |
 
 ## What the Action does
 
-1. **Installs kov.** It downloads the release asset for the runner's OS and architecture and the release's `SHA256SUMS`, and checks the asset against it before extracting. A mismatch, or no entry for the asset, fails the step. It never runs `cargo install`, which would add minutes to every run.
+1. **Installs Kovallent.** It downloads the release asset for the runner's OS and architecture and the release's `SHA256SUMS`, and checks the asset against it before extracting. A mismatch, or no entry for the asset, fails the step. It never runs `cargo install`, which would add minutes to every run.
 2. **Audits.** It runs `kov audit --format json --expect-contract "<input>" [--strict] [--baseline <file> --expect-baseline "<input>" --fail-on-new-suppressions] <paths>` with stdout written to a file, and records the exit code directly rather than through a pipe. On exit `3` it reads `run.drift_kind` from the report and prints which pin drifted: "Contract drift: .kovallent.yaml no longer matches the pinned fingerprint" or "Baseline drift: .kovallent-baseline.json no longer matches the pinned fingerprint".
-3. **Annotates.** One annotation per finding: `::error` for error severity, `::warning` otherwise, on the finding's file and line, with the finding's `message` as emitted. kov has already redacted `message`; the Action never prints a raw value and never parses anything out of the message. With a baseline, only findings it doesn't record are annotated, as in kov's text output. GitHub displays a limited number of annotations per step; the job summary and the JSON report have the full counts.
+3. **Annotates.** One annotation per finding: `::error` for error severity, `::warning` otherwise, on the finding's file and line, with the finding's `message` as emitted. Kovallent has already redacted `message`; the Action never prints a raw value and never parses anything out of the message. With a baseline, only findings it doesn't record are annotated, as in Kovallent's text output. GitHub displays a limited number of annotations per step; the job summary and the JSON report have the full counts.
 4. **Writes a job summary.** The summary shows the verdict and the full scope block (`functions_total`, `functions_in_scope`, `functions_report_only`, `functions_exempt_framework`, `functions_exempt_user`, `functions_out_of_scope`), the suppressions, and, with a baseline, how many findings it records and whether its pin matched. It shows no compliance percentage.
 5. **Uploads the report**, if `upload-url` is set. This step is best-effort.
-6. **Exits with kov's exit code**, unchanged.
+6. **Exits with Kovallent's exit code**, unchanged.
 
 | Exit | Verdict | Escalates to |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ jobs:
           category: kov
 ```
 
-`pipx run` installs kov's prebuilt wheel from PyPI into a throwaway environment; keep its version the same as the Action's.
+`pipx run` installs Kovallent's prebuilt wheel from PyPI into a throwaway environment; keep its version the same as the Action's.
 
 What the log holds:
 
@@ -170,7 +170,7 @@ What the log holds:
 - **`partialFingerprints`** holds the finding's fingerprint under `kovallent/v1`, equal to `fingerprint` in the JSON report: stable across commits, since it excludes the line number. GitHub does not use it: it tracks alerts with its own `primaryLocationLineHash`, which `upload-sarif` computes from the source. Other SARIF consumers can.
 - **The rules** are described with the same text as `kov explain`.
 - **Files that were not fully analysed** (a syntax error, an unreadable file) are tool notifications, so a partial parse is never silent.
-- **No result for a suppressed finding.** A finding silenced with a `kovallent:allow-*` marker disappears from code scanning as "Fixed": GitHub code scanning does not act on SARIF suppressions, so kov leaves them out of the log. `run.suppressions[]` in the JSON report, and the `· suppressed:` line in text output, list what was silenced ([ADR 0007](adr/0007-suppressions-and-baselines.md)).
+- **No result for a suppressed finding.** A finding silenced with a `kovallent:allow-*` marker disappears from code scanning as "Fixed": GitHub code scanning does not act on SARIF suppressions, so Kovallent leaves them out of the log. `run.suppressions[]` in the JSON report, and the `· suppressed:` line in text output, list what was silenced ([ADR 0007](adr/0007-suppressions-and-baselines.md)).
 - **`baselineState`**, with `--baseline`: `unchanged` for a finding the baseline records and `new` for one it doesn't. Without a baseline the property is absent.
 - **A drift notification** when a pin fails: a run-level `toolExecutionNotifications` entry naming the file, with the expected and actual fingerprints, and `properties.drift_kind` set to `contract` or `baseline`, as in the JSON report.
 - **The scope block and the contract fingerprint** are run properties. Code scanning does not show them, but they travel with the results.
@@ -185,7 +185,7 @@ Release assets exist for Linux x64 and arm64 (glibc), macOS x64 and arm64, and W
 
 ## GitLab CI/CD
 
-`templates/kovallent.yml` is a GitLab CI/CD component with the Action's behaviour. Its job, `kov-audit`, installs a released kov binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kov audit --format sarif`, and exits with kov's exit code. **The gate is that exit code**: the job fails on findings (`1`), a tool error (`2`) or drift of the contract or the baseline (`3`). On exit `3` the job log says which pin drifted, read from the SARIF log's drift notification. The component has no upload.
+`templates/kovallent.yml` is a GitLab CI/CD component with the Action's behaviour. Its job, `kov-audit`, installs a released Kovallent binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kov audit --format sarif`, and exits with Kovallent's exit code. **The gate is that exit code**: the job fails on findings (`1`), a tool error (`2`) or drift of the contract or the baseline (`3`). On exit `3` the job log says which pin drifted, read from the SARIF log's drift notification. The component has no upload.
 
 ```yaml
 # .gitlab-ci.yml
@@ -201,12 +201,12 @@ include:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `version` | the release this component version was published with | kov release to install, e.g. `v0.11.0`. |
+| `version` | the release this component version was published with | Kovallent release to install, e.g. `v0.11.0`. |
 | `paths` | `.` | Files or directories to audit, separated by spaces or newlines. |
 | `strict` | `true` | Treat warnings as gating (`--strict`). A boolean, so GitLab rejects a typo before the pipeline starts. |
-| `expect-contract` | *required, no default* | The fingerprint the contract must have. An unset variable expands to an empty value, which makes kov exit `2`. |
+| `expect-contract` | *required, no default* | The fingerprint the contract must have. An unset variable expands to an empty value, which makes Kovallent exit `2`. |
 | `baseline` | *none* | A baseline file, such as `.kovallent-baseline.json`. Only findings and suppressions it doesn't record gate, and a new suppression marker always gates. |
-| `expect-baseline` | *none* | The fingerprint the baseline must have, required when `baseline` is set: an unset variable then makes kov exit `2`. Store it like `KOVALLENT_CONTRACT_SHA`, as a CI/CD variable merge-request authors can't edit. |
+| `expect-baseline` | *none* | The fingerprint the baseline must have, required when `baseline` is set: an unset variable then makes Kovallent exit `2`. Store it like `KOVALLENT_CONTRACT_SHA`, as a CI/CD variable merge-request authors can't edit. |
 
 **Keep the expected fingerprint where merge-request authors can't change it**, for the same reason as the GitHub organization variable:
 
@@ -222,7 +222,7 @@ To change the job, define a job of the same name: GitLab merges it with the comp
 
 ## CircleCI
 
-`orb/` is a CircleCI orb with the same behaviour. Its `audit` command installs a released kov binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kov audit --format sarif`, stores the SARIF log with `store_artifacts`, and exits with kov's exit code. `store_artifacts` runs even when the audit step has failed. The `audit` job checks out the code and runs the command. **The gate is the job's exit code**, so make the job a required status check in your repository's branch protection. The orb has no upload.
+`orb/` is a CircleCI orb with the same behaviour. Its `audit` command installs a released Kovallent binary, checks it against the release's `SHA256SUMS` before extracting it, runs `kov audit --format sarif`, stores the SARIF log with `store_artifacts`, and exits with Kovallent's exit code. `store_artifacts` runs even when the audit step has failed. The `audit` job checks out the code and runs the command. **The gate is the job's exit code**, so make the job a required status check in your repository's branch protection. The orb has no upload.
 
 ```yaml
 # .circleci/config.yml
@@ -241,7 +241,7 @@ workflows:
           expect-contract: KOVALLENT_CONTRACT_SHA
 ```
 
-The inputs are the component's, as orb parameters, except that **`expect-contract` and `expect-baseline` are the names of the environment variables** that hold the fingerprints. A CircleCI parameter can't read an environment variable's value. An unset or empty `expect-contract` variable makes kov exit `2`, and so does an unset or empty `expect-baseline` variable when `baseline` is set:
+The inputs are the component's, as orb parameters, except that **`expect-contract` and `expect-baseline` are the names of the environment variables** that hold the fingerprints. A CircleCI parameter can't read an environment variable's value. An unset or empty `expect-contract` variable makes Kovallent exit `2`, and so does an unset or empty `expect-baseline` variable when `baseline` is set:
 
 ```yaml
       - kov/audit:

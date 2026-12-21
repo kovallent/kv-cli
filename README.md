@@ -2,7 +2,7 @@
 
 **Agents audit Python data pipeline code over MCP.** Local contract guardrails for Python data pipelines. Airflow, dbt, Databricks, Snowpark, Flink, Polars.
 
-`kov mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when kov exits `0` in CI.
+`kov mcp` is the same binary. It serves a coding agent `audit`, `explain`, `contract_show`, `contract_check`, `frameworks`, `fix_preview` and `fix_apply` over the [Model Context Protocol](https://modelcontextprotocol.io), on stdin and stdout, with no network call. Those are the same checks [pre-commit](#pre-commit) and [CI](#use-it-in-ci) run. The MCP server isn't a sandbox. CI decides the pass: a pull request passes only when Kovallent exits `0` in CI.
 
 [![CI](https://github.com/kovallent/kovallent/actions/workflows/ci.yml/badge.svg)](https://github.com/kovallent/kovallent/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/kovallent/kovallent)](https://github.com/kovallent/kovallent/releases/latest)
@@ -211,7 +211,7 @@ Building from source (`cargo install`, `make release`) needs a C compiler for th
 
 ### With the GitHub Action
 
-`uses: kovallent/kovallent@<tag>` installs the release binary for the runner, verifies it against the release's `SHA256SUMS`, annotates each finding on the pull request, writes a job summary with the scope block, and exits with kov's exit code. The gate is that exit code, computed on the runner, so it works without any Kovallent service:
+`uses: kovallent/kovallent@<tag>` installs the release binary for the runner, verifies it against the release's `SHA256SUMS`, annotates each finding on the pull request, writes a job summary with the scope block, and exits with Kovallent's exit code. The gate is that exit code, computed on the runner, so it works without any Kovallent service:
 
 ```yaml
 name: kovallent
@@ -235,7 +235,7 @@ To upload the JSON report, set `upload-url`. The Action authenticates with a Git
 
 ### With GitLab CI/CD or CircleCI
 
-A [GitLab CI/CD component](docs/ci.md#gitlab-cicd) and a [CircleCI orb](docs/ci.md#circleci) do what the Action does: they install the release binary, verify it against `SHA256SUMS`, run `kov audit --format sarif`, keep the SARIF log as an artifact, and exit with kov's exit code. They have no upload.
+A [GitLab CI/CD component](docs/ci.md#gitlab-cicd) and a [CircleCI orb](docs/ci.md#circleci) do what the Action does: they install the release binary, verify it against `SHA256SUMS`, run `kov audit --format sarif`, keep the SARIF log as an artifact, and exit with Kovallent's exit code. They have no upload.
 
 ### Without the Action
 
@@ -329,7 +329,7 @@ repos:
 
 [kovallent-pre-commit](https://github.com/kovallent/kovallent-pre-commit) declares the same hooks as `language: python` and pins `kovallent` to the same version, which pip installs from the prebuilt wheels: no contributor needs a Rust toolchain, and nothing compiles.
 
-`repo: https://github.com/kovallent/kovallent` still works as a hook repository too, as `language: rust`: pre-commit builds kov from source on first run, which needs Rust and a C compiler.
+`repo: https://github.com/kovallent/kovallent` still works as a hook repository too, as `language: rust`: pre-commit builds Kovallent from source on first run, which needs Rust and a C compiler.
 
 To use an installed binary instead:
 
@@ -345,7 +345,7 @@ repos:
         files: '(\.(py|ipynb|ya?ml|toml|ini|cfg|json|env)|(^|/)\.env(\.[^/]*)?)$'
 ```
 
-A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It is where a finding is cheapest to fix. The CI gate is what guarantees compliance. To run kov next to Ruff, see [How kov fits alongside Ruff and pre-commit](#how-kov-fits-alongside-ruff-and-pre-commit).
+A hook is advisory: `--no-verify` skips it, and a fresh clone installs none. It is where a finding is cheapest to fix. The CI gate is what guarantees compliance. To run Kovallent next to Ruff, see [How Kovallent fits alongside Ruff and pre-commit](#how-kovallent-fits-alongside-ruff-and-pre-commit).
 
 ---
 
@@ -390,15 +390,15 @@ A signature the framework owns is exempt from `KV001`, because the framework cal
 
 * **Python:** source written for any Python 3 release through 3.14. `kov` never runs Python; it parses source with tree-sitter, so no interpreter is needed and the version installed does not matter. Covered syntax includes `:=` and `/` parameters (3.8), `match` (3.10), `except*` (3.11), `type` aliases, generic `def f[T]` / `class C[T]` and nested-quote f-strings (3.12), and `t"…"` template strings and unparenthesised `except A, B:` (3.14).
   * **Known gap:** type-parameter defaults (`def f[T = int]`, 3.13) do not parse. Such a file is audited on a partial parse and listed as `syntax_error` (a warning; an error under `--strict`); findings elsewhere in the file are still reported, and `fix` will not rewrite it.
-* **Files:** Python gets all three rules. Notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) get `KV002`. Files must be UTF-8; anything else is reported as unreadable rather than guessed at. A file of a type kov doesn't read, or a `.sql` file that isn't a dbt model, named on the command line is listed as `not_analysed`, a warning that never gates, rather than parsed as Python.
+* **Files:** Python gets all three rules. Notebooks and config files (YAML, `.env`, TOML, INI/`.cfg`, JSON) get `KV002`. Files must be UTF-8; anything else is reported as unreadable rather than guessed at. A file of a type Kovallent doesn't read, or a `.sql` file that isn't a dbt model, named on the command line is listed as `not_analysed`, a warning that never gates, rather than parsed as Python.
 
 ---
 
-## How kov fits alongside Ruff and pre-commit
+## How Kovallent fits alongside Ruff and pre-commit
 
-pre-commit is the runner: it decides when checks run and on which staged files, and kov is one of the hooks it runs, as Ruff is. Ruff checks that Python is well-formed and consistently styled, with lint rules and a formatter. kov checks that pipeline code is portable across environments, against your contract: required parameters (`KV001`), credentials (`KV002`), pinned infrastructure (`KV003`) and the naming rules your contract sets (`KV004`).
+pre-commit is the runner: it decides when checks run and on which staged files, and Kovallent is one of the hooks it runs, as Ruff is. Ruff checks that Python is well-formed and consistently styled, with lint rules and a formatter. Kovallent checks that pipeline code is portable across environments, against your contract: required parameters (`KV001`), credentials (`KV002`), pinned infrastructure (`KV003`) and the naming rules your contract sets (`KV004`).
 
-| Concern | Ruff | kov |
+| Concern | Ruff | Kovallent |
 | --- | --- | --- |
 | Formatting, import order, unused code, style | Yes: `ruff format`, and lint rules such as `I001` (import order), `F401` and `F841` (unused code) | No |
 | Python syntax errors | Yes: always reported, whichever rules are selected | No. A file it can't fully parse is listed as `syntax_error`, a warning, and audited on a partial parse; `fix` won't rewrite it |
@@ -434,7 +434,7 @@ repos:
       - id: kov-contract   # validates .kovallent.yaml when it changes
 ```
 
-Set Ruff's `rev` to the version your project already uses. kov comes after Ruff's lint and format hooks because it reports findings by line, and running it after the formatter means the lines it reports are the lines that get committed.
+Set Ruff's `rev` to the version your project already uses. Kovallent comes after Ruff's lint and format hooks because it reports findings by line, and running it after the formatter means the lines it reports are the lines that get committed.
 
 ### After `kov fix`
 
@@ -445,13 +445,13 @@ kov fix
 ruff format
 ```
 
-Ruff decides whether the code is well-formed. kov decides whether it will behave the same in every environment. pre-commit runs both before the commit, and the CI gate runs kov again where it can't be skipped.
+Ruff decides whether the code is well-formed. Kovallent decides whether it will behave the same in every environment. pre-commit runs both before the commit, and the CI gate runs Kovallent again where it can't be skipped.
 
 ---
 
 ## How this differs from other tools
 
-| | Linters (Ruff, Flake8, SQLFluff) | Secret scanners (detect-secrets, gitleaks) | AppSec (CodeQL) | **kov** |
+| | Linters (Ruff, Flake8, SQLFluff) | Secret scanners (detect-secrets, gitleaks) | AppSec (CodeQL) | **Kovallent** |
 | --- | --- | --- | --- | --- |
 | Checks the code is **well-formed** | yes | — | partial | — |
 | Checks the code is **portable across environments** | no | no | no | **yes** |
@@ -471,10 +471,10 @@ Ruff decides whether the code is well-formed. kov decides whether it will behave
 - [Standards](docs/standards/): copy-pasteable contract presets for Airflow, dbt and Databricks, with example CI and pre-commit configs.
 - [CI](docs/ci.md): the GitHub Action's inputs, required status checks, protecting the workflow, uploading with OIDC, code scanning with SARIF, and the GitLab CI/CD component and CircleCI orb.
 - [Contract pinning](docs/contract-pinning.md): stopping a pull request from weakening the contract.
-- [Baselines](docs/baselines.md): adopting kov on a repository with existing findings, pinning the baseline, and why baselined findings still count.
+- [Baselines](docs/baselines.md): adopting Kovallent on a repository with existing findings, pinning the baseline, and why baselined findings still count.
 - [JSON payload](docs/json-payload.md): the `--format json` schema.
 - [AI agents (MCP)](docs/mcp.md): `kov mcp`, its tools, client setup, and what an agent can't do.
-- [Agent hooks](docs/agent-hooks.md): running kov after every file an agent edits, and what each layer, from the hook to CI, guarantees.
+- [Agent hooks](docs/agent-hooks.md): running Kovallent after every file an agent edits, and what each layer, from the hook to CI, guarantees.
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
 - [Development](docs/development.md): building, testing and the labelled corpus.
 - [Migrating from kv-cli](docs/migrating-from-kv-cli.md): every name that changed in 0.18.0, and what still works under the old one.

@@ -1,4 +1,4 @@
-# How kov works
+# How Kovallent works
 
 ## The Python scanner
 
@@ -15,7 +15,7 @@ Signatures come from the tree too, so multi-line parameter lists, `async def`, `
 
 Config files are handled by line scanners rather than parsers — `src/yamlscan.rs` for YAML, `src/configscan.rs` for `.env`, INI, TOML and JSON — because the parsers give structure but not line numbers, and a finding without a line number is not actionable. The YAML scanner tracks block scalars so prose inside a `|` block is not mistaken for mapping keys; the JSON scanner tokenizes strings so a match never begins inside one. Notebooks (`src/notebook.rs`) join their code cells into one Python source — an import in the first cell still informs the fifth — and map each finding back to the line in the `.ipynb` file.
 
-dbt SQL models (`src/sql/`) are found through each `dbt_project.yml` rather than `scan.include`. kov can't render Jinja, which needs `dbt compile` and often a warehouse, so it replaces each tag with text of the same length, keeping every line where it was, and parses the result with sqlparser-rs: the generic dialect first, then Snowflake, BigQuery, Databricks and Postgres. A model no dialect parses is read through its tokens and listed as `sql_not_parsed`. See [KV003](rules/KV003.md#dbt-sql-models) and the [design](design/sql-models.md).
+dbt SQL models (`src/sql/`) are found through each `dbt_project.yml` rather than `scan.include`. Kovallent can't render Jinja, which needs `dbt compile` and often a warehouse, so it replaces each tag with text of the same length, keeping every line where it was, and parses the result with sqlparser-rs: the generic dialect first, then Snowflake, BigQuery, Databricks and Postgres. A model no dialect parses is read through its tokens and listed as `sql_not_parsed`. See [KV003](rules/KV003.md#dbt-sql-models) and the [design](design/sql-models.md).
 
 ## Where each rule applies
 
@@ -26,9 +26,9 @@ dbt SQL models (`src/sql/`) are found through each `dbt_project.yml` rather than
 | Config: YAML, `.env`, TOML, INI/`.cfg`, JSON | | ✓ | Databricks bundle files | |
 | dbt SQL models (`.sql` under a `dbt_project.yml`'s model and snapshot paths) | not applicable | not checked in stage 1 | ✓ | not applicable |
 
-Files must be UTF-8. Python allows other encodings through a PEP 263 `# coding:` line, but kov does not decode them: a file it cannot read as written is reported as **unreadable**, which always fails the gate, with a hint to re-encode it. Guessing an encoding could hide exactly what the scan is looking for.
+Files must be UTF-8. Python allows other encodings through a PEP 263 `# coding:` line, but Kovallent does not decode them: a file it cannot read as written is reported as **unreadable**, which always fails the gate, with a hint to re-encode it. Guessing an encoding could hide exactly what the scan is looking for.
 
-Any other file kov is given, named on the command line or matched by a custom `scan.include`, has no reader: a `.txt`, a `.pyi`, or a `.sql` file that isn't a dbt model. kov lists it in `run.skipped` as **not_analysed**, with a detail saying why, rather than parse it as something it isn't. Only `.py` files are parsed as Python. It is a warning that never gates, even under `--strict`, because nothing is wrong with the file: kov just doesn't cover it.
+Any other file Kovallent is given, named on the command line or matched by a custom `scan.include`, has no reader: a `.txt`, a `.pyi`, or a `.sql` file that isn't a dbt model. Kovallent lists it in `run.skipped` as **not_analysed**, with a detail saying why, rather than parse it as something it isn't. Only `.py` files are parsed as Python. It is a warning that never gates, even under `--strict`, because nothing is wrong with the file: Kovallent just doesn't cover it.
 
 A SQL model has no signature or function names, so `KV001` and `KV004` don't apply to it, and it adds nothing to the scope block's function counts. Stage 1 doesn't check SQL for credentials.
 
