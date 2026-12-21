@@ -10,6 +10,12 @@ name: CI wrappers
 #
 # GitLab and CircleCI themselves do not run here, so their YAML is not
 # exercised: this checks the script, on the platforms the wrappers support.
+#
+# The baseline cases use the fixtures in tests/fixtures/selftest/ (a baseline
+# of samples/, and the same with its suppression removed). The second must
+# exit 1, which fails if the script stops passing --fail-on-new-suppressions
+# with a baseline (ADR 0007). One case installs a release from before the
+# rename, whose assets are named kv-cli.
 
 on:
   pull_request:
@@ -17,6 +23,7 @@ on:
       - templates/**
       - orb/**
       - samples/**
+      - tests/fixtures/selftest/**
       - .github/workflows/ci-wrappers.yml
   push:
     branches: [main]
@@ -24,6 +31,7 @@ on:
       - templates/**
       - orb/**
       - samples/**
+      - tests/fixtures/selftest/**
       - .github/workflows/ci-wrappers.yml
   workflow_dispatch:
 
@@ -35,11 +43,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The first release with --format sarif.
-  KV_VERSION: v0.11.0
+  # The current release. --format sarif needs v0.11.0 or later, baselines
+  # v0.17.0 or later.
+  KV_VERSION: v0.18.0
+  # The last release named kv-cli, for the script's legacy asset names.
+  KV_LEGACY_VERSION: v0.17.1
   # Fingerprint of kov's built-in default contract, which samples/ uses
   # because no .kovallent.yaml sits above it. Adding one changes this value.
   SAMPLES_CONTRACT: a6edcff00199c1cf
+  # Fingerprints of the baseline fixtures. tests/cli.rs checks both against
+  # samples/, so a change to samples/ that makes them stale fails `cargo test`
+  # first, with how to regenerate them.
+  BASELINE: tests/fixtures/selftest/samples-baseline.json
+  BASELINE_SHA: d22f0c3e21a2675a
+  BASELINE_NO_SUPPRESSIONS: tests/fixtures/selftest/samples-baseline-no-suppressions.json
+  BASELINE_NO_SUPPRESSIONS_SHA: ea82924001ec97ad
 
 jobs:
   script:
@@ -92,6 +110,24 @@ jobs:
             KV_PATHS=samples/compliant.py KV_STRICT=true KV_EXPECT_CONTRACT=0000000000000000
           case_ "gitlab strict false" 0 \
             KV_PATHS=samples/compliant.py KV_STRICT=false KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT"
+          case_ "gitlab baseline pinned" 0 \
+            KV_PATHS=samples/ KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE" KV_EXPECT_BASELINE="$BASELINE_SHA"
+          case_ "gitlab baseline without the suppression (new suppression)" 1 \
+            KV_PATHS=samples/ KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE_NO_SUPPRESSIONS" KV_EXPECT_BASELINE="$BASELINE_NO_SUPPRESSIONS_SHA"
+          case_ "gitlab unset baseline variable (tool error)" 2 \
+            KV_PATHS=samples/ KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE" KV_EXPECT_BASELINE=
+          case_ "gitlab wrong baseline fingerprint (drift)" 3 \
+            KV_PATHS=samples/ KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE" KV_EXPECT_BASELINE=0000000000000000
+          case_ "gitlab baseline fingerprint without baseline (tool error)" 2 \
+            KV_PATHS=samples/compliant.py KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_EXPECT_BASELINE="$BASELINE_SHA"
+          case_ "gitlab release from before the rename" 0 \
+            KV_PATHS=samples/compliant.py KV_STRICT=true KV_EXPECT_CONTRACT="$SAMPLES_CONTRACT" \
+            KV_VERSION="$KV_LEGACY_VERSION"
 
           # CircleCI: the orb passes the name of the variable, not its value.
           case_ "circleci samples (findings)" 1 \
@@ -102,6 +138,15 @@ jobs:
             KV_EXPECT_CONTRACT_VAR=KOVALLENT_CONTRACT_SHA KOVALLENT_CONTRACT_SHA="$SAMPLES_CONTRACT"
           case_ "circleci unset variable (tool error)" 2 \
             KV_PATHS=samples/compliant.py KV_STRICT=true KV_EXPECT_CONTRACT_VAR=KOVALLENT_CONTRACT_SHA
+          case_ "circleci baseline pinned" 0 \
+            KV_PATHS=samples/ KV_STRICT=true \
+            KV_EXPECT_CONTRACT_VAR=KOVALLENT_CONTRACT_SHA KOVALLENT_CONTRACT_SHA="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE" \
+            KV_EXPECT_BASELINE_VAR=KOVALLENT_BASELINE_SHA KOVALLENT_BASELINE_SHA="$BASELINE_SHA"
+          case_ "circleci unset baseline variable (tool error)" 2 \
+            KV_PATHS=samples/ KV_STRICT=true \
+            KV_EXPECT_CONTRACT_VAR=KOVALLENT_CONTRACT_SHA KOVALLENT_CONTRACT_SHA="$SAMPLES_CONTRACT" \
+            KV_BASELINE="$BASELINE" KV_EXPECT_BASELINE_VAR=KOVALLENT_BASELINE_SHA
 
           printf '%s\n' "${results[@]}"
           exit "$fail"

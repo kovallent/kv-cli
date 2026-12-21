@@ -4267,3 +4267,63 @@ fn summarize(repo: &Path, runner: &Path, report: &str, code: &str) -> String {
     assert_eq!(out.status.code(), Some(0));
     std::fs::read_to_string(&file).unwrap()
 }
+
+/// The Action and wrapper self-tests (`.github/workflows/action-selftest.yml`,
+/// `ci-wrappers.yml`) gate samples/ on the baseline fixtures in
+/// `tests/fixtures/selftest/` and pin their fingerprints. Check both here, so
+/// a change to samples/ that makes them stale fails `cargo test` with how to
+/// fix it, rather than a self-test run that exits 1 where 0 was expected.
+///
+/// `samples-baseline.json` is `kov baseline write samples` on a copy of
+/// samples/. `samples-baseline-no-suppressions.json` is the same file with its
+/// `suppressions` list emptied by hand, so that one suppression is new.
+#[test]
+fn selftest_baseline_fixtures_match_samples() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let regenerate = "regenerate it: copy samples/ to a scratch directory, run \
+        `kov baseline write samples` there, and update the fixture and the \
+        fingerprints in action-selftest.yml and ci-wrappers.yml";
+    for (fixture, fingerprint, want, verdict) in [
+        (
+            "tests/fixtures/selftest/samples-baseline.json",
+            "d22f0c3e21a2675a",
+            Some(0),
+            "PASS no new findings",
+        ),
+        (
+            "tests/fixtures/selftest/samples-baseline-no-suppressions.json",
+            "ea82924001ec97ad",
+            Some(1),
+            "FAIL 0 new errors, 0 new warnings, 1 new suppression",
+        ),
+    ] {
+        let (code, stdout) = kv(
+            repo,
+            &[
+                "audit",
+                "--strict",
+                "--expect-contract",
+                PINNED_CONTRACT,
+                "--baseline",
+                fixture,
+                "--expect-baseline",
+                fingerprint,
+                "--fail-on-new-suppressions",
+                "samples/",
+            ],
+        );
+        assert_eq!(code, want, "{fixture} is stale; {regenerate}\n{stdout}");
+        assert!(
+            stdout.contains(verdict),
+            "{fixture} is stale; {regenerate}\n{stdout}"
+        );
+        for workflow in ["action-selftest.yml", "ci-wrappers.yml"] {
+            let text =
+                std::fs::read_to_string(repo.join(".github/workflows").join(workflow)).unwrap();
+            assert!(
+                text.contains(fixture) && text.contains(fingerprint),
+                "{workflow} does not pin {fixture} at {fingerprint}"
+            );
+        }
+    }
+}
