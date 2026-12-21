@@ -13,7 +13,7 @@
       "at": 0,
       "duration": 2.6,
       "card": {
-        "title": "kov",
+        "title": "Kovallent",
         "subtitle": "Local contract guardrails for Python data pipelines"
       },
       "caption": "It checks pipeline code against your repository's contract"
@@ -57,7 +57,7 @@
     {
       "duration": 2.6,
       "focus": ["FAIL 2 errors, 2 warnings"],
-      "caption": "Errors fail the gate: kov exits 1"
+      "caption": "Errors fail the gate: Kovallent exits 1"
     },
     {
       "after": "kvbak",
@@ -89,7 +89,7 @@
       "delay": 0.7,
       "duration": 5.0,
       "card": {
-        "title": "kov",
+        "title": "Kovallent",
         "subtitle": "Local contract guardrails for Python data pipelines",
         "command": "pip install kovallent"
       },
