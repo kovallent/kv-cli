@@ -179,7 +179,7 @@ Exit `0` means compliant and `1` means findings. A 500-file repository takes abo
 `samples/` ships pipelines that trip every rule, so you can read real output before trusting the tool with your own code:
 
 ```bash
-git clone https://github.com/kovallent/kovallent && cd kov
+git clone https://github.com/kovallent/kovallent && cd kovallent
 kov init                           # created ./.kovallent.yaml
 kov audit --strict samples/        # FAIL 31 errors, 25 warnings — by design
 kov audit --show-clean samples/    # also lists each clean file, with its scope
@@ -327,7 +327,7 @@ repos:
       - id: kov-strict     # manual stage: pre-commit run kov-strict --hook-stage manual --all-files
 ```
 
-[kovallent-pre-commit](https://github.com/kovallent/kovallent-pre-commit) declares the same hooks as `language: python` and pins `kov` to the same version, which pip installs from the prebuilt wheels: no contributor needs a Rust toolchain, and nothing compiles.
+[kovallent-pre-commit](https://github.com/kovallent/kovallent-pre-commit) declares the same hooks as `language: python` and pins `kovallent` to the same version, which pip installs from the prebuilt wheels: no contributor needs a Rust toolchain, and nothing compiles.
 
 `repo: https://github.com/kovallent/kovallent` still works as a hook repository too, as `language: rust`: pre-commit builds kov from source on first run, which needs Rust and a C compiler.
 
