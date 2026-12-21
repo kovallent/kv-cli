@@ -123,7 +123,7 @@ jobs:
           python -m venv .smoke
           bin=.smoke/bin
           if [ -d .smoke/Scripts ]; then bin=.smoke/Scripts; fi
-          "$bin/python" -m pip install --no-index --only-binary=:all: --find-links dist kov
+          "$bin/python" -m pip install --no-index --only-binary=:all: --find-links dist kovallent
 
           crate=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
           version=$("$bin/kov" --version)
