@@ -4,7 +4,13 @@ name: Action self-test
 # workflow would, on each OS the release ships for. samples/ must exit 1
 # (findings) and samples/compliant.py must exit 0. More runs pin the gate's
 # other outcomes: an empty expect-contract exits 2, a wrong one exits 3, and
-# strict: false still runs on every shell (exit 0).
+# strict: false still runs on every shell (exit 0). The baseline runs use the
+# fixtures in tests/fixtures/selftest/ (a baseline of samples/, and the same
+# with its suppression removed): pinned, everything is baselined (exit 0); a
+# suppression the baseline lacks gates (exit 1), which fails if the Action
+# stops passing --fail-on-new-suppressions; an empty or wrong expect-baseline
+# exits 2 or 3; expect-baseline without baseline exits 2. One run installs a
+# release from before the rename, whose assets are named kv-cli.
 
 on:
   pull_request:
@@ -12,6 +18,7 @@ on:
       - action.yml
       - action/**
       - samples/**
+      - tests/fixtures/selftest/**
       - .github/workflows/action-selftest.yml
   push:
     branches: [main]
@@ -19,6 +26,7 @@ on:
       - action.yml
       - action/**
       - samples/**
+      - tests/fixtures/selftest/**
       - .github/workflows/action-selftest.yml
   workflow_dispatch:
 
@@ -34,10 +42,19 @@ concurrency:
 
 env:
   # The release the Action installs. `uses: ./` has no tag to default to.
-  KV_VERSION: v0.7.0
+  KV_VERSION: v0.18.0
+  # The last release named kv-cli, for the install script's legacy asset names.
+  KV_LEGACY_VERSION: v0.17.1
   # Fingerprint of kov's built-in default contract, which samples/ uses
   # because no .kovallent.yaml sits above it. Adding one changes this value.
   SAMPLES_CONTRACT: a6edcff00199c1cf
+  # Fingerprints of the baseline fixtures. tests/cli.rs checks both against
+  # samples/, so a change to samples/ that makes them stale fails `cargo test`
+  # first, with how to regenerate them.
+  BASELINE: tests/fixtures/selftest/samples-baseline.json
+  BASELINE_SHA: d22f0c3e21a2675a
+  BASELINE_NO_SUPPRESSIONS: tests/fixtures/selftest/samples-baseline-no-suppressions.json
+  BASELINE_NO_SUPPRESSIONS_SHA: ea82924001ec97ad
 
 jobs:
   selftest:
@@ -101,27 +118,105 @@ jobs:
           expect-contract: ${{ env.SAMPLES_CONTRACT }}
           strict: 'false'
 
+      - name: Baseline pinned (expect exit 0, every finding baselined)
+        id: baselined
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_VERSION }}
+          paths: samples/
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+          baseline: ${{ env.BASELINE }}
+          expect-baseline: ${{ env.BASELINE_SHA }}
+
+      # The only difference from the run above is the suppression the
+      # baseline doesn't record. It gates only under --fail-on-new-suppressions,
+      # which the Action must pass whenever baseline is set (ADR 0007).
+      - name: Baseline without the suppression (expect exit 1, new suppression)
+        id: new-suppression
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_VERSION }}
+          paths: samples/
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+          baseline: ${{ env.BASELINE_NO_SUPPRESSIONS }}
+          expect-baseline: ${{ env.BASELINE_NO_SUPPRESSIONS_SHA }}
+
+      - name: Empty expect-baseline (expect exit 2, tool error)
+        id: baseline-unset
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_VERSION }}
+          paths: samples/
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+          baseline: ${{ env.BASELINE }}
+          expect-baseline: ''
+
+      - name: Wrong expect-baseline (expect exit 3, baseline drift)
+        id: baseline-drift
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_VERSION }}
+          paths: samples/
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+          baseline: ${{ env.BASELINE }}
+          expect-baseline: '0000000000000000'
+
+      - name: expect-baseline without baseline (expect exit 2, tool error)
+        id: baseline-missing
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_VERSION }}
+          paths: samples/compliant.py
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+          expect-baseline: ${{ env.BASELINE_SHA }}
+
+      - name: Release from before the rename (expect exit 0)
+        id: legacy
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ env.KV_LEGACY_VERSION }}
+          paths: samples/compliant.py
+          expect-contract: ${{ env.SAMPLES_CONTRACT }}
+
       - name: Check each run's outcome and exit code
         shell: bash
         env:
-          FINDINGS: ${{ steps.findings.outcome }}/${{ steps.findings.outputs.exit-code }}
-          COMPLIANT: ${{ steps.compliant.outcome }}/${{ steps.compliant.outputs.exit-code }}
-          UNSET: ${{ steps.unset.outcome }}/${{ steps.unset.outputs.exit-code }}
-          DRIFT: ${{ steps.drift.outcome }}/${{ steps.drift.outputs.exit-code }}
-          LENIENT: ${{ steps.lenient.outcome }}/${{ steps.lenient.outputs.exit-code }}
+          FINDINGS: ${{ steps.findings.outcome }}/${{ steps.findings.outputs.exit-code }}/${{ steps.findings.outputs.verdict }}
+          COMPLIANT: ${{ steps.compliant.outcome }}/${{ steps.compliant.outputs.exit-code }}/${{ steps.compliant.outputs.verdict }}
+          UNSET: ${{ steps.unset.outcome }}/${{ steps.unset.outputs.exit-code }}/${{ steps.unset.outputs.verdict }}
+          DRIFT: ${{ steps.drift.outcome }}/${{ steps.drift.outputs.exit-code }}/${{ steps.drift.outputs.verdict }}
+          LENIENT: ${{ steps.lenient.outcome }}/${{ steps.lenient.outputs.exit-code }}/${{ steps.lenient.outputs.verdict }}
+          BASELINED: ${{ steps.baselined.outcome }}/${{ steps.baselined.outputs.exit-code }}/${{ steps.baselined.outputs.verdict }}
+          NEW_SUPPRESSION: ${{ steps.new-suppression.outcome }}/${{ steps.new-suppression.outputs.exit-code }}/${{ steps.new-suppression.outputs.verdict }}
+          BASELINE_UNSET: ${{ steps.baseline-unset.outcome }}/${{ steps.baseline-unset.outputs.exit-code }}/${{ steps.baseline-unset.outputs.verdict }}
+          BASELINE_DRIFT: ${{ steps.baseline-drift.outcome }}/${{ steps.baseline-drift.outputs.exit-code }}/${{ steps.baseline-drift.outputs.verdict }}
+          BASELINE_MISSING: ${{ steps.baseline-missing.outcome }}/${{ steps.baseline-missing.outputs.exit-code }}/${{ steps.baseline-missing.outputs.verdict }}
+          LEGACY: ${{ steps.legacy.outcome }}/${{ steps.legacy.outputs.exit-code }}/${{ steps.legacy.outputs.verdict }}
         run: |
           fail=0
           check() {
             if [ "$2" = "$3" ]; then
               echo "ok    $1: $2"
             else
-              echo "::error title=Action self-test::$1: expected $3 (outcome/exit-code), got $2"
+              echo "::error title=Action self-test::$1: expected $3 (outcome/exit-code/verdict), got $2"
               fail=1
             fi
           }
-          check "samples/" "$FINDINGS" "failure/1"
-          check "samples/compliant.py" "$COMPLIANT" "success/0"
-          check "empty expect-contract" "$UNSET" "failure/2"
-          check "wrong expect-contract" "$DRIFT" "failure/3"
-          check "strict false" "$LENIENT" "success/0"
+          check "samples/" "$FINDINGS" "failure/1/findings"
+          check "samples/compliant.py" "$COMPLIANT" "success/0/compliant"
+          check "empty expect-contract" "$UNSET" "failure/2/tool-error"
+          check "wrong expect-contract" "$DRIFT" "failure/3/contract-drift"
+          check "strict false" "$LENIENT" "success/0/compliant"
+          check "baseline pinned" "$BASELINED" "success/0/compliant"
+          check "baseline without the suppression" "$NEW_SUPPRESSION" "failure/1/findings"
+          check "empty expect-baseline" "$BASELINE_UNSET" "failure/2/tool-error"
+          check "wrong expect-baseline" "$BASELINE_DRIFT" "failure/3/baseline-drift"
+          check "expect-baseline without baseline" "$BASELINE_MISSING" "failure/2/tool-error"
+          check "release from before the rename" "$LEGACY" "success/0/compliant"
           exit "$fail"
