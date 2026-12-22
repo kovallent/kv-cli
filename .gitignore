@@ -3,5 +3,6 @@
 *.pdb
 .env
 .DS_Store
+blog/hashnode-export/
 # kov fix backups hold the original source, credentials included.
 *.kvbak

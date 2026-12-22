@@ -482,6 +482,7 @@ Ruff decides whether the code is well-formed. Kovallent decides whether it will 
 - [Agent hooks](docs/agent-hooks.md): running Kovallent after every file an agent edits, and what each layer, from the hook to CI, guarantees.
 - [How it works](docs/how-it-works.md): the AST scanner, config scanners and what `fix` changes.
 - [Development](docs/development.md): building, testing and the labelled corpus.
+- [Blog cross-posting](docs/blog-crosspost.md): Dev.to sync from `blog/posts/`, dry runs, and Hashnode copy-paste export. Automated sync needs the `DEVTO_API_KEY` secret.
 - [Migrating from kv-cli](docs/migrating-from-kv-cli.md): every name that changed in 0.18.0, and what still works under the old one.
 - [Architecture decisions](docs/adr/) and the [changelog](CHANGELOG.md).
 

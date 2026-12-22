@@ -1,0 +1,17 @@
+{
+  "posts": {
+    "claude-code-cursor-post-edit-hooks-data-pipelines": {
+      "canonical_url": "https://www.kovallent.com/blog/claude-code-cursor-post-edit-hooks-data-pipelines.html",
+      "devto_id": 5332386,
+      "devto_slug": "wiring-claude-code-and-cursor-hooks-to-catch-pipeline-environment-bugs-before-git-commit-476l",
+      "devto_url": "https://dev.to/kovallent/wiring-claude-code-and-cursor-hooks-to-catch-pipeline-environment-bugs-before-git-commit-476l",
+      "hashnode_id": "6b299a270be4f11a9f70f3e1",
+      "hashnode_slug": "claude-code-cursor-post-edit-hooks-data-pipelines",
+      "hashnode_url": "https://kovallent.hashnode.dev/claude-code-cursor-post-edit-hooks-data-pipelines"
+    }
+  },
+  "publication": {
+    "hashnode_host": "kovallent.hashnode.dev",
+    "hashnode_publication_id": "6b2997805004348668191d07"
+  }
+}

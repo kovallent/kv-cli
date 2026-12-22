@@ -1,0 +1,128 @@
+name: Sync blog crossposts
+
+on:
+  pull_request:
+    paths:
+      - "blog/**"
+      - "tools/blog_crosspost/**"
+      - "tests/test_blog_crosspost.py"
+      - "tests/fixtures/blog_crosspost/**"
+      - ".github/workflows/sync-blog-crossposts.yml"
+      - "docs/blog-crosspost.md"
+  push:
+    branches: [main]
+    paths:
+      - "blog/**"
+      - "tools/blog_crosspost/**"
+      - ".github/workflows/sync-blog-crossposts.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print create vs update actions without publishing
+        type: boolean
+        default: true
+      slug:
+        description: Optional slug filter. Leave empty to sync every eligible post.
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blog-crossposts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run cross-post unit tests
+        run: python3 -m unittest discover -s tests -p 'test_blog_crosspost.py' -v
+
+  sync:
+    name: sync Dev.to
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve sync options
+        id: opts
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_SLUG: ${{ github.event.inputs.slug }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          dry_run=false
+          slug=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            dry_run="${INPUT_DRY_RUN:-true}"
+            slug="${INPUT_SLUG:-}"
+          fi
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
+          changed=""
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            changed=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" || true)
+          fi
+          {
+            echo "changed<<EOF"
+            echo "$changed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sync blog posts to Dev.to
+        env:
+          HASHNODE_TOKEN: ${{ secrets.HASHNODE_TOKEN }}
+          HASHNODE_PUBLICATION_ID: ${{ secrets.HASHNODE_PUBLICATION_ID }}
+          DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
+          DRY_RUN: ${{ steps.opts.outputs.dry_run }}
+          SLUG: ${{ steps.opts.outputs.slug }}
+          CHANGED_FILES: ${{ steps.opts.outputs.changed }}
+        run: |
+          args=(python3 tools/blog_crosspost/sync.py --posts-dir blog/posts --manifest blog/crosspost-manifest.json)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          if [ -n "$SLUG" ]; then
+            args+=(--slug "$SLUG")
+          fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            while IFS= read -r path; do
+              [ -n "$path" ] && args+=(--changed-file "$path")
+            done <<< "$CHANGED_FILES"
+          fi
+          "${args[@]}"
+
+      - name: Export Hashnode markdown
+        env:
+          SLUG: ${{ steps.opts.outputs.slug }}
+        run: |
+          args=(python3 tools/blog_crosspost/sync.py --posts-dir blog/posts --export-hashnode --export-dir blog/hashnode-export)
+          if [ -n "$SLUG" ]; then
+            args+=(--slug "$SLUG")
+          fi
+          "${args[@]}"
+
+      - name: Upload Hashnode export
+        uses: actions/upload-artifact@v4
+        with:
+          name: hashnode-export
+          path: blog/hashnode-export
+          if-no-files-found: ignore
