@@ -1,12 +1,14 @@
-//! The Claude Code hook in `examples/agent-hooks/claude-code/`, run the way
-//! Claude Code runs it (docs/agent-hooks.md): the documented `PostToolUse`
-//! input on stdin, the project root as the working directory and in
+//! The Claude Code hooks in `examples/agent-hooks/claude-code/`, run the way
+//! Claude Code runs them (docs/agent-hooks.md): the documented `PostToolUse`
+//! or `Stop` input on stdin, the project root as the working directory and in
 //! `CLAUDE_PROJECT_DIR`, and this build's `kov` first on `PATH`.
 //!
-//! It pins what the doc promises the agent: exit 0 and nothing at all for a
-//! clean file or one kov doesn't read, exit 2 with the findings on stderr,
-//! credentials redacted, for a file with findings, and no file changed either
-//! way. The hook is a bash script, so this runs on Unix only.
+//! For the `PostToolUse` hook it pins what the doc promises the agent: exit 0
+//! and nothing at all for a clean file or one kov doesn't read, exit 2 with
+//! the findings on stderr, credentials redacted, for a file with findings, and
+//! no file changed either way. For the `Stop` hook, further down, it pins which
+//! files are audited and that it can't hold a turn open. The hooks are bash
+//! scripts, so this runs on Unix only.
 
 #![cfg(unix)]
 
@@ -115,14 +117,19 @@ fn run_hook(project: &Path, file: &Path) -> Hook {
         "duration_ms": 12
     });
 
+    run_script("kov-audit.sh", project, project, &input)
+}
+
+/// Runs one of the example scripts with `input` on stdin, from `cwd`.
+fn run_script(script: &str, project: &Path, cwd: &Path, input: &serde_json::Value) -> Hook {
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_kov")).parent().unwrap();
     let path = std::env::join_paths(std::iter::once(bin_dir.to_path_buf()).chain(
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     ))
     .unwrap();
 
-    let mut child = Command::new(repo().join("examples/agent-hooks/claude-code/kov-audit.sh"))
-        .current_dir(project)
+    let mut child = Command::new(repo().join("examples/agent-hooks/claude-code").join(script))
+        .current_dir(cwd)
         .env("PATH", path)
         .env("CLAUDE_PROJECT_DIR", project)
         .stdin(Stdio::piped())
@@ -256,4 +263,274 @@ fn a_file_kov_does_not_read_tells_the_agent_nothing() {
     assert_eq!(hook.stdout, "", "{hook:#?}");
     assert_eq!(hook.stderr, "", "{hook:#?}");
     assert_unchanged(&dir, &file, &before);
+}
+
+// The `Stop` hook, `kov-audit-stop.sh`.
+
+/// A file with one finding: a hardcoded credential.
+const BAD: &str = "DB_PASSWORD = \"s3cr3t-Pa55-w0rd-xyz\"\n";
+const CLEAN: &str = "x = 1\n";
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+fn write(dir: &Path, rel: &str, content: &str) {
+    let file = dir.join(rel);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, content).unwrap();
+}
+
+/// A git repository with `files` committed, or with no commit when empty.
+fn repository(tag: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("kvcli-stop-hook-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q"]);
+    for (rel, content) in files {
+        write(&dir, rel, content);
+    }
+    if !files.is_empty() {
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+    }
+    dir
+}
+
+/// Runs the hook as Claude Code does at the end of a turn, with Claude's
+/// working directory at `cwd`: the "Stop input" example from the hooks
+/// reference with this project in place of its placeholders.
+fn run_stop_hook(project: &Path, cwd: &Path, stop_hook_active: bool) -> Hook {
+    let input = serde_json::json!({
+        "session_id": "abc123",
+        "transcript_path": "~/.claude/projects/.../00893aaf-19fa-41d2-8238-13269b9b3ca0.jsonl",
+        "cwd": cwd,
+        "permission_mode": "default",
+        "hook_event_name": "Stop",
+        "stop_hook_active": stop_hook_active,
+        "last_assistant_message": "I've completed the refactoring. Here's a summary...",
+        "background_tasks": [],
+        "session_crons": []
+    });
+    run_script("kov-audit-stop.sh", project, cwd, &input)
+}
+
+/// The reason the hook gives Claude for continuing. It must come as a `block`
+/// decision on stdout with exit 0: Claude Code drops exit 2 when stderr
+/// happens to contain "No such file".
+fn reason(hook: &Hook) -> String {
+    assert_eq!(hook.code, Some(0), "{hook:#?}");
+    assert_eq!(hook.stderr, "", "{hook:#?}");
+    let out: serde_json::Value = serde_json::from_str(&hook.stdout)
+        .unwrap_or_else(|e| panic!("stdout is not one JSON object ({e}): {hook:#?}"));
+    assert_eq!(out["decision"], "block", "{hook:#?}");
+    out["reason"].as_str().unwrap().to_string()
+}
+
+fn assert_silent(hook: &Hook) {
+    assert_eq!(hook.code, Some(0), "{hook:#?}");
+    assert_eq!(hook.stdout, "", "{hook:#?}");
+    assert_eq!(hook.stderr, "", "{hook:#?}");
+}
+
+/// Staged, unstaged and untracked files are audited, a name with a space
+/// included. A committed file that didn't change, a deleted one and an
+/// ignored one are not. The value is redacted and nothing is written.
+#[test]
+fn stop_audits_every_uncommitted_change_and_nothing_else() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository(
+        "changed",
+        &[
+            (".gitignore", "ignored.py\n"),
+            ("untouched.py", BAD),
+            ("deleted.py", BAD),
+            ("staged.py", CLEAN),
+            ("unstaged.py", CLEAN),
+        ],
+    );
+    std::fs::remove_file(dir.join("deleted.py")).unwrap();
+    write(&dir, "staged.py", BAD);
+    git(&dir, &["add", "staged.py"]);
+    write(&dir, "unstaged.py", BAD);
+    write(&dir, "new dir/with space.py", BAD);
+    write(&dir, "ignored.py", BAD);
+    let before = snapshot(&dir);
+
+    let reason = reason(&run_stop_hook(&dir, &dir, false));
+    assert!(
+        reason.starts_with(
+            "kov audit found 3 errors, 0 warnings in files changed since the last commit:\n"
+        ),
+        "{reason}"
+    );
+    for path in ["staged.py", "unstaged.py", "new dir/with space.py"] {
+        assert!(
+            reason.contains(&format!("\n  {path}:1  error  KV002  ")),
+            "{path}: {reason}"
+        );
+    }
+    assert!(!reason.contains("s3cr3t"), "{reason}");
+    assert_unchanged(&dir, &dir.join("staged.py"), &before);
+}
+
+/// Once Claude is continuing because of a Stop hook, this one lets it stop,
+/// findings or not, so it can't loop.
+#[test]
+fn stop_reports_once_per_turn() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("active", &[("a.py", CLEAN)]);
+    write(&dir, "a.py", BAD);
+    reason(&run_stop_hook(&dir, &dir, false));
+    assert_silent(&run_stop_hook(&dir, &dir, true));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// kov exits 2 for a run with no file to check. At the end of a turn that is
+/// the ordinary case, not an error to hand to the agent.
+#[test]
+fn stop_is_silent_when_nothing_kov_reads_changed() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("nothing", &[("a.py", BAD)]);
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    write(&dir, "NOTES.md", "# Notes\n");
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    write(&dir, "b.py", CLEAN);
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    let _ = std::fs::remove_dir_all(dir);
+
+    // The same with no Python or config file in the repository at all.
+    let dir = repository("nothing-at-all", &[("README.md", "# Readme\n")]);
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// With no commit there is no HEAD to compare with: every file is audited,
+/// except the ignored ones, such as a developer's own `.env`.
+#[test]
+fn stop_audits_a_repository_with_no_commit() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("unborn", &[]);
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    write(&dir, ".gitignore", "ignored.py\nout/\n");
+    write(&dir, "ignored.py", BAD);
+    write(&dir, "out/generated.py", BAD);
+    assert_silent(&run_stop_hook(&dir, &dir, false));
+    write(&dir, "jobs/a.py", BAD);
+
+    let reason = reason(&run_stop_hook(&dir, &dir, false));
+    assert!(
+        reason.starts_with("kov audit found 1 error, 0 warnings in this repository"),
+        "{reason}"
+    );
+    assert!(
+        reason.contains("\n  jobs/a.py:1  error  KV002  "),
+        "{reason}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// After a `cd`, a change elsewhere in the repository is still found, and
+/// named by its path from the root.
+#[test]
+fn stop_audits_the_whole_repository_from_a_subdirectory() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("subdir", &[("docs/x.md", "x\n"), ("jobs/a.py", CLEAN)]);
+    write(&dir, "jobs/a.py", BAD);
+    let reason = reason(&run_stop_hook(&dir, &dir.join("docs"), false));
+    assert!(
+        reason.contains("\n  jobs/a.py:1  error  KV002  "),
+        "{reason}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A contract the agent has broken goes back to the agent as kov's error.
+#[test]
+fn stop_reports_an_invalid_contract() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("contract", &[("a.py", CLEAN)]);
+    write(&dir, ".kovallent.yaml", "no_such_key: [\n");
+    let reason = reason(&run_stop_hook(&dir, &dir, false));
+    assert!(
+        reason.starts_with(
+            "kov could not audit files changed since the last commit (exit 2):\nerror: "
+        ),
+        "{reason}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A changed contract can change the verdict on any file, so kov widens the
+/// run, and the report says so instead of calling every file changed.
+#[test]
+fn stop_says_when_a_changed_contract_widened_the_audit() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("widened", &[("untouched.py", BAD)]);
+    write(&dir, ".kovallent.yaml", "version: 1\n");
+    let reason = reason(&run_stop_hook(&dir, &dir, false));
+    assert!(
+        reason.starts_with("kov audit found 1 error, 0 warnings in the whole tree ("),
+        "{reason}"
+    );
+    assert!(
+        reason.contains("\n  untouched.py:1  error  KV002  "),
+        "{reason}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Outside git there is nothing to compare with: a non-blocking error for a
+/// person, never a reason for the agent to continue.
+#[test]
+fn stop_outside_git_is_a_non_blocking_error() {
+    if !jq_available() {
+        return;
+    }
+    let (dir, _) = project("no-git", "a.py", BAD.as_bytes());
+    let hook = run_stop_hook(&dir, &dir, false);
+    assert_eq!(hook.code, Some(1), "{hook:#?}");
+    assert_eq!(hook.stdout, "", "{hook:#?}");
+    assert!(hook.stderr.contains("not in a git repository"), "{hook:#?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A long list is cut at 50 lines, with the full count kept.
+#[test]
+fn stop_cuts_a_long_report() {
+    if !jq_available() {
+        return;
+    }
+    let dir = repository("long", &[("a.py", CLEAN)]);
+    write(&dir, "a.py", &BAD.repeat(60));
+    let reason = reason(&run_stop_hook(&dir, &dir, false));
+    assert!(reason.starts_with("kov audit found 60 errors"), "{reason}");
+    assert_eq!(reason.matches("  error  KV002  ").count(), 50, "{reason}");
+    assert!(
+        reason.contains("... and 10 more: run `kov audit --changed-since HEAD`."),
+        "{reason}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
 }
