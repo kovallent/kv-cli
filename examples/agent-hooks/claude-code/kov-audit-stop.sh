@@ -88,7 +88,7 @@ reason="$(printf '%s' "$report" | jq -r \
   --rawfile ignored "$tmp/ignored" --arg what "$what" --arg rerun "$rerun" '
   ($ignored | split("\u0000") | map(select(. != ""))) as $ignored
   | def kept: .path as $p
-      | any($ignored[]; . == $p or (endswith("/") and . as $dir | $p | startswith($dir))) | not;
+      | any($ignored[]; . as $i | $p == $i or (($i | endswith("/")) and ($p | startswith($i)))) | not;
   def n($word): "\(length) \($word)" + (if length == 1 then "" else "s" end);
   def detail: if .detail then "\n" + (.detail | split("\n") | map("      " + .) | join("\n")) else "" end;
   [.findings[] | select(kept)] as $findings
