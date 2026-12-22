@@ -1,50 +1,54 @@
 # Run Kovallent after every agent edit (client hooks)
 
-[`kov mcp`](mcp.md) answers only the tools an agent chooses to call. A client hook is different: the agent's client runs it after every file the agent edits, whether or not the agent cooperates. The hook below runs `kov audit` on the file the agent just changed and hands the findings back to the agent, so a hardcoded credential or a missing contract parameter is in front of the agent the moment it writes it, not at review.
+[`kov mcp`](mcp.md) answers only the tools an agent chooses to call. A client hook is different: the agent's client runs it after every file the agent edits, whether or not the agent cooperates. The first hook below runs `kov audit` on the file the agent just changed and hands the findings back to the agent, so a hardcoded credential or a missing contract parameter is in front of the agent the moment it writes it, not at review. The second runs when the agent finishes responding and audits everything that differs from the last commit, which catches the files a shell command rewrote.
 
 **It reports; the agent decides; CI gates.**
 
-- The hook runs one command, `kov audit --format json -- <edited file>`. It **never runs `kov fix`**, so it changes no file.
-- It never passes `--baseline`, `--changed-since`, `--config`, `--expect-contract` or `--expect-baseline`. It audits with the contract `kov audit` finds, as CI does, and it reports every finding in the file, including ones a [baseline](baselines.md) records: the agent is editing that file, so it sees all of it.
-- It can't block or undo the edit: it runs after the edit has happened. What to do with the findings is the agent's call, and whether the change passes is CI's.
+- The edit hook runs one command, `kov audit --format json -- <edited file>`, and the end-of-turn hook runs `kov audit --format json --changed-since HEAD`. Neither **ever runs `kov fix`**, so they change no file.
+- They never pass `--baseline`, `--config`, `--expect-contract` or `--expect-baseline`. They audit with the contract `kov audit` finds, as CI does, and report every finding in the files they audit, including ones a [baseline](baselines.md) records.
+- They can't block or undo an edit: they run after it has happened. The end-of-turn hook can keep the agent working, once per turn, so that it reads the findings. What to do with the findings is the agent's call, and whether the change passes is CI's.
 
 ## What each layer guarantees
 
 | Layer | Runs | Guarantees | Can be skipped by |
 | --- | --- | --- | --- |
-| Agent hook (this page) | After every file edit the agent makes | The agent sees the findings for the file it just changed, without asking | Whoever controls the agent's settings: removing the entry, or `disableAllHooks` |
+| Edit hook (this page) | After every file edit the agent makes | The agent sees the findings for the file it just changed, without asking | Whoever controls the agent's settings: removing the entry, or `disableAllHooks`. A shell command that writes the file |
+| End-of-turn hook (this page) | When the agent finishes responding | The agent sees the findings for every uncommitted change, whatever wrote it | Whoever controls the agent's settings, as above. A commit made during the turn |
 | [`kov mcp`](mcp.md) | When the agent calls a tool | Audits, rule pages and fix previews when the agent asks for them | The agent, by not calling it |
 | [pre-commit](../README.md#pre-commit) | On `git commit` | No commit with findings, on a machine that has the hook installed | Anyone, with `git commit --no-verify` |
 | [CI](ci.md) | On every pull request | **The gate**: Kovallent's exit code, with the pinned contract and, optionally, a pinned baseline | Only whoever can edit the workflow; protect it with code-owner review and a required check |
 
-Only CI is a gate. The other three are early warnings: each makes a failing pull request less likely, and none can make a pull request pass.
+Only CI is a gate. The others are early warnings: each makes a failing pull request less likely, and none can make a pull request pass.
 
 ## Claude Code
 
-Checked against Claude Code's [hooks reference](https://code.claude.com/docs/en/hooks) and [hooks guide](https://code.claude.com/docs/en/hooks-guide) on 2026-12-09, and run with Claude Code 2.1.340. Follow those pages if they have changed since.
+Checked against Claude Code's [hooks reference](https://code.claude.com/docs/en/hooks) and [hooks guide](https://code.claude.com/docs/en/hooks-guide) on 2026-12-09, and the edit hook run with Claude Code 2.1.340. The end-of-turn hook was checked against the same pages on 2026-12-22 and is tested with their documented `Stop` input, not in a live session. Follow those pages if they have changed since.
 
-The example is two files in [`examples/agent-hooks/claude-code/`](../examples/agent-hooks/claude-code/):
+The example is three files in [`examples/agent-hooks/claude-code/`](../examples/agent-hooks/claude-code/):
 
-- [`kov-audit.sh`](../examples/agent-hooks/claude-code/kov-audit.sh), the hook. It needs bash, `jq` and `kov` on `PATH`.
-- [`settings.json`](../examples/agent-hooks/claude-code/settings.json), the hook's entry for Claude Code's settings.
+- [`kov-audit.sh`](../examples/agent-hooks/claude-code/kov-audit.sh), the edit hook. It needs bash, `jq` and `kov` on `PATH`.
+- [`kov-audit-stop.sh`](../examples/agent-hooks/claude-code/kov-audit-stop.sh), the end-of-turn hook. It also needs `git`, and `jq` 1.6 or later.
+- [`settings.json`](../examples/agent-hooks/claude-code/settings.json), the hooks' entries for Claude Code's settings.
+
+Each hook works without the other. Together, the first reports early and the second reports what the first can't see.
 
 ### Install
 
-1. Copy the script into the repository and make it executable:
+1. Copy the scripts into the repository and make them executable:
 
    ```bash
    mkdir -p .claude/hooks
    ```
 
    ```bash
-   cp path/to/kovallent/examples/agent-hooks/claude-code/kov-audit.sh .claude/hooks/
+   cp path/to/kovallent/examples/agent-hooks/claude-code/kov-audit*.sh .claude/hooks/
    ```
 
    ```bash
-   chmod +x .claude/hooks/kov-audit.sh
+   chmod +x .claude/hooks/kov-audit*.sh
    ```
 
-2. Add the `hooks` entry from `settings.json` to `.claude/settings.json`, merging it with any hooks already there. That file is for the whole project and can be committed, so everyone's agent runs the hook. Use `.claude/settings.local.json` to try it on your own first; Claude Code gitignores that file when it saves a setting to it.
+2. Add the `hooks` entries from `settings.json` to `.claude/settings.json`, merging it with any hooks already there. That file is for the whole project and can be committed, so everyone's agent runs the hooks. Use `.claude/settings.local.json` to try it on your own first; Claude Code gitignores that file when it saves a setting to it.
 
    ```json
    {
@@ -61,14 +65,26 @@ The example is two files in [`examples/agent-hooks/claude-code/`](../examples/ag
              }
            ]
          }
+       ],
+       "Stop": [
+         {
+           "hooks": [
+             {
+               "type": "command",
+               "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/kov-audit-stop.sh",
+               "args": [],
+               "timeout": 60
+             }
+           ]
+         }
        ]
      }
    }
    ```
 
-3. In Claude Code, type `/hooks` to check that the hook is listed.
+3. In Claude Code, type `/hooks` to check that both hooks are listed.
 
-### How it works
+### How the edit hook works
 
 Each part follows the hooks reference:
 
@@ -80,9 +96,19 @@ Each part follows the hooks reference:
 
 A file Kovallent has no reader for, such as a Markdown file, or one the contract's `scan.exclude` covers, produces nothing. A Python file Kovallent could only partly parse is reported as not fully checked.
 
+### How the end-of-turn hook works
+
+- **The event.** `Stop` runs when "the main Claude Code agent has finished responding", and not when you interrupt it. It has no matcher. The hooks guide recommends it for this case: Claude "can also create or modify files by running shell commands", and a `Stop` hook "scans the working tree once per turn".
+- **The files.** [`--changed-since HEAD`](baselines.md#locally-and-in-agents---changed-since) covers staged, unstaged and untracked files, and leaves out deleted and gitignored ones. When the contract, a `dbt_project.yml` or a `databricks.yml` is among them, Kovallent audits the whole tree, because those decide how other files are judged. In a repository with no commit yet, the hook audits every file that isn't ignored.
+- **The directory.** The input's `cwd` is where Claude is working, which may be a subdirectory or another worktree. The hook audits from the root of that git repository.
+- **Once per turn.** `stop_hook_active` is `true` "when Claude Code is already continuing as a result of a stop hook". The hook then exits `0` without auditing, so a finding the agent can't fix never holds the turn open.
+- **The answer.** With findings, or when Kovallent can't run the audit, the script prints `{"decision": "block", "reason": "..."}` and exits `0`. Claude receives the reason and keeps working. Exiting `2` with the findings on stderr does the same, with one exception: when stderr contains `No such file`, Claude Code "assumes a missing script" and the findings are lost. With nothing to report the script prints nothing. It exits `1`, a non-blocking error, when a tool is missing or the directory isn't in a git repository.
+
+The report has the same form as the edit hook's, cut at 50 lines, and reminds the agent that some findings may not be its own.
+
 ### What the agent sees
 
-After an edit to `samples/deploy.py`, Claude Code showed the agent this (abridged; the real run listed all 19 findings):
+After an edit to `samples/deploy.py`, the edit hook had Claude Code show the agent this (abridged; the real run listed all 19 findings):
 
 ```text
 kov audit found 13 errors, 6 warnings in samples/deploy.py:
@@ -101,10 +127,13 @@ Credentials are redacted exactly as in Kovallent's terminal output, so no value 
 
 ### Limits
 
-- **Whoever controls the agent's settings can turn it off.** Deleting the entry does it, and so does `"disableAllHooks": true` in a settings file. An organization can deploy the hook in Claude Code's managed policy settings instead: the reference says `disableAllHooks` set in user, project or local settings "can't disable those managed hooks", and `allowManagedHooksOnly` blocks every hook that isn't managed.
-- **Not every write is an edit.** The reference notes that Claude Code doesn't run a `PostToolUse` hook matching `Edit|Write` when a `Bash` command, or a process outside Claude Code, rewrites the file. Those changes reach pre-commit and CI unaudited by the hook.
-- **One file at a time.** The hook audits the file the agent edited, as Kovallent's rules are per file. A file that is fine on its own still goes through the whole-tree audit in CI.
-- **Existing findings come back on every edit.** In a file with findings the agent didn't write, each edit replays them. That is deliberate (the agent is changing that file), but it is noise in a file with a lot of debt.
+- **Whoever controls the agent's settings can turn it off.** Deleting the entries does it, and so does `"disableAllHooks": true` in a settings file. An organization can deploy the hooks in Claude Code's managed policy settings instead: the reference says `disableAllHooks` set in user, project or local settings "can't disable those managed hooks", and `allowManagedHooksOnly` blocks every hook that isn't managed.
+- **Not every write is an edit.** The reference notes that Claude Code doesn't run a `PostToolUse` hook matching `Edit|Write` when a `Bash` command, or a process outside Claude Code, rewrites the file. The end-of-turn hook covers those files, but only at the end of the turn, and only while they are uncommitted.
+- **Files committed during the turn are missed.** The end-of-turn hook compares the working tree with `HEAD`, so a file a shell command wrote and the agent then committed no longer differs. CI still audits it.
+- **The end-of-turn hook reports once per turn.** It doesn't check the agent's fix in the same turn. The edit hook does if the fix is an edit; otherwise the next turn's run does.
+- **It audits from the repository's root.** A contract that sits in a subdirectory isn't found from there. If CI audits a subdirectory, add that path to both `kov audit` commands in the script.
+- **One file at a time.** The edit hook audits the file the agent edited, as Kovallent's rules are per file. A file that is fine on its own still goes through the whole-tree audit in CI.
+- **Existing findings come back on every edit.** In a file with findings the agent didn't write, each edit replays them. That is deliberate (the agent is changing that file), but it is noise in a file with a lot of debt. The end-of-turn hook likewise replays the findings in uncommitted files at the end of every turn, your own changes included, until they are fixed or committed.
 
 ## Cursor
 

@@ -11,7 +11,14 @@ versions may carry breaking changes.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **A Claude Code `Stop` hook example**, `kov-audit-stop.sh`, beside the
+  `PostToolUse` one. When the agent finishes responding it audits every
+  uncommitted change, including files a shell command rewrote, which the
+  `PostToolUse` hook doesn't see. It reports at most once per turn and never
+  fixes. Files committed during the turn are still CI's to catch. See
+  [docs/agent-hooks.md](docs/agent-hooks.md).
 
 ---
 

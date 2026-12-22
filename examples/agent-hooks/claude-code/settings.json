@@ -12,6 +12,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/kov-audit-stop.sh",
+            "args": [],
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

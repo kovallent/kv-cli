@@ -59,7 +59,7 @@ Cursor and Claude Code's `.mcp.json` use this shape:
 
 An agent can audit, read the rules and the contract, and preview a fix, then apply that preview. It can't edit the contract, read the fingerprint pinned in CI or declare a check passed, and every result redacts credentials, fix diffs included.
 
-An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kov audit` on the edited file and returns the findings to the agent. It only reports, never fixes, and CI stays the gate.
+An MCP server only answers the tools an agent chooses to call. To audit every file the agent edits, whether it asks or not, add a client hook: [docs/agent-hooks.md](docs/agent-hooks.md) has a Claude Code `PostToolUse` hook that runs `kov audit` on the edited file and returns the findings to the agent, and a `Stop` hook that audits every uncommitted change when the agent finishes, including files a shell command rewrote. They only report, never fix, and CI stays the gate.
 
 ## Rules
 
