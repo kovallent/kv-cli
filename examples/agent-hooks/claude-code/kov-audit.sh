@@ -8,19 +8,20 @@
 #
 # Claude Code passes the tool call as JSON on stdin. Exit 0 tells Claude
 # nothing. Exit 2 shows stderr to Claude after the edit, which has already
-# happened. Any other exit code is a non-blocking error, used here only for a
-# missing jq or kov, which is for a person to fix. See docs/agent-hooks.md.
+# happened. A missing jq or kov exits 2 as well, so that Claude doesn't take
+# silence for a clean audit. Any other exit code is a non-blocking error, which
+# Claude isn't shown. See docs/agent-hooks.md.
 #
 # Needs bash, jq and kov on PATH.
 set -uo pipefail
 
-if ! command -v jq > /dev/null 2>&1; then
-  echo "kov hook: jq is not installed, so the edited file was not audited." >&2
-  exit 1
-fi
-if ! command -v kov > /dev/null 2>&1; then
-  echo "kov hook: kov is not on PATH, so the edited file was not audited." >&2
-  exit 1
+missing=""
+for tool in jq kov; do
+  command -v "$tool" > /dev/null 2>&1 || missing="${missing:+$missing, }$tool"
+done
+if [ -n "$missing" ]; then
+  echo "kov hook: the edited file was NOT audited, because these tools are not on PATH: $missing. Tell the user, who has to install them. Do not report the edit as checked." >&2
+  exit 2
 fi
 
 # Edit and Write name the file in tool_input.file_path, and NotebookEdit in

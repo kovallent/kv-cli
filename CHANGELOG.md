@@ -20,6 +20,14 @@ versions may carry breaking changes.
   fixes. Files committed during the turn are still CI's to catch. See
   [docs/agent-hooks.md](docs/agent-hooks.md).
 
+### Changed
+
+- **The Claude Code hook examples tell the agent when they can't run.** With
+  `jq`, `kov` or (for the `Stop` hook) `git` missing from `PATH`, they used to
+  exit 1, which Claude never sees, so an unaudited change looked like a clean
+  one. Now the agent is told that nothing was audited and asked to tell you.
+  Copy the scripts again to get this.
+
 ---
 
 ## [0.18.0] — unreleased
