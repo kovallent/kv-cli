@@ -12,23 +12,32 @@
 # Findings go to Claude as {"decision": "block", "reason": ...} on stdout with
 # exit 0, which keeps the turn going. Exit 2 with stderr would do the same,
 # except that Claude Code takes a Stop hook's stderr containing "No such file"
-# for a missing script and drops it. Exit 1 is a non-blocking error, used for
-# what a person has to fix. See docs/agent-hooks.md.
+# for a missing script and drops it. A missing tool is reported the same way,
+# so that Claude doesn't take silence for a clean audit. Exit 1 is a
+# non-blocking error, which Claude isn't shown. See docs/agent-hooks.md.
 #
 # Needs bash, git, jq and kov on PATH.
 set -uo pipefail
 
-for tool in jq git kov; do
-  if ! command -v "$tool" > /dev/null 2>&1; then
-    echo "kov hook: $tool is not on PATH, so the changed files were not audited." >&2
-    exit 1
-  fi
-done
-
 # True when Claude is already continuing because of a Stop hook. Reporting
-# again could hold the turn open over a finding the agent can't resolve.
+# again could hold the turn open over something the agent can't resolve. Read
+# without jq, so that it also guards the missing-tool report below. A quote
+# inside a JSON string is escaped, so text that mentions the field can't match.
 input="$(cat)"
-if [ "$(printf '%s' "$input" | jq -r '.stop_hook_active // false')" = "true" ]; then
+active='"stop_hook_active"[[:space:]]*:[[:space:]]*true'
+if [[ $input =~ $active ]]; then
+  exit 0
+fi
+
+missing=""
+for tool in jq git kov; do
+  command -v "$tool" > /dev/null 2>&1 || missing="${missing:+$missing, }$tool"
+done
+if [ -n "$missing" ]; then
+  # Written by hand because jq may be what is missing. Nothing in it needs
+  # escaping: $missing holds only names from the list above.
+  printf '{"decision": "block", "reason": "%s"}\n' \
+    "kov hook: the changed files were NOT audited, because these tools are not on PATH: $missing. Tell the user, who has to install them. Do not report the changes as checked."
   exit 0
 fi
 

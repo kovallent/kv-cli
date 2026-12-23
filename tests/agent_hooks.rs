@@ -122,12 +122,27 @@ fn run_hook(project: &Path, file: &Path) -> Hook {
 
 /// Runs one of the example scripts with `input` on stdin, from `cwd`.
 fn run_script(script: &str, project: &Path, cwd: &Path, input: &serde_json::Value) -> Hook {
-    let bin_dir = Path::new(env!("CARGO_BIN_EXE_kov")).parent().unwrap();
-    let path = std::env::join_paths(std::iter::once(bin_dir.to_path_buf()).chain(
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
-    ))
-    .unwrap();
+    run_script_on_path(script, project, cwd, input, &kov_first_path())
+}
 
+/// This build's `kov`, then the test's own `PATH`.
+fn kov_first_path() -> std::ffi::OsString {
+    let bin_dir = Path::new(env!("CARGO_BIN_EXE_kov")).parent().unwrap();
+    std::env::join_paths(
+        std::iter::once(bin_dir.to_path_buf()).chain(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        )),
+    )
+    .unwrap()
+}
+
+fn run_script_on_path(
+    script: &str,
+    project: &Path,
+    cwd: &Path,
+    input: &serde_json::Value,
+    path: &std::ffi::OsStr,
+) -> Hook {
     let mut child = Command::new(repo().join("examples/agent-hooks/claude-code").join(script))
         .current_dir(cwd)
         .env("PATH", path)
@@ -309,7 +324,12 @@ fn repository(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 /// working directory at `cwd`: the "Stop input" example from the hooks
 /// reference with this project in place of its placeholders.
 fn run_stop_hook(project: &Path, cwd: &Path, stop_hook_active: bool) -> Hook {
-    let input = serde_json::json!({
+    let input = stop_input(cwd, stop_hook_active);
+    run_script("kov-audit-stop.sh", project, cwd, &input)
+}
+
+fn stop_input(cwd: &Path, stop_hook_active: bool) -> serde_json::Value {
+    serde_json::json!({
         "session_id": "abc123",
         "transcript_path": "~/.claude/projects/.../00893aaf-19fa-41d2-8238-13269b9b3ca0.jsonl",
         "cwd": cwd,
@@ -319,8 +339,26 @@ fn run_stop_hook(project: &Path, cwd: &Path, stop_hook_active: bool) -> Hook {
         "last_assistant_message": "I've completed the refactoring. Here's a summary...",
         "background_tasks": [],
         "session_crons": []
-    });
-    run_script("kov-audit-stop.sh", project, cwd, &input)
+    })
+}
+
+/// A `PATH` holding only what the hooks use, without the tools in `missing`.
+fn path_without(dir: &Path, missing: &[&str]) -> std::ffi::OsString {
+    let bin = dir.join(format!("bin-without-{}", missing.join("-")));
+    std::fs::create_dir_all(&bin).unwrap();
+    let path = kov_first_path();
+    for tool in ["bash", "cat", "grep", "mktemp", "rm", "git", "jq", "kov"] {
+        if missing.contains(&tool) {
+            continue;
+        }
+        let found = std::env::split_paths(&path)
+            .map(|d| d.join(tool))
+            .find(|p| p.is_file());
+        if let Some(found) = found {
+            std::os::unix::fs::symlink(found, bin.join(tool)).unwrap();
+        }
+    }
+    bin.into_os_string()
 }
 
 /// The reason the hook gives Claude for continuing. It must come as a `block`
@@ -532,5 +570,68 @@ fn stop_cuts_a_long_report() {
         reason.contains("... and 10 more: run `kov audit --changed-since HEAD`."),
         "{reason}"
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// With a tool missing the hook can't audit. It says so to Claude, not only on
+/// stderr that Claude never sees, and still only once per turn: neither the
+/// report nor the loop guard may need jq.
+#[test]
+fn stop_tells_the_agent_when_a_tool_is_missing() {
+    let dir = repository("missing", &[("a.py", CLEAN)]);
+    write(&dir, "a.py", BAD);
+    for missing in [&["jq"][..], &["git"], &["kov"], &["jq", "kov"]] {
+        let path = path_without(&dir, missing);
+        let run = |input: &serde_json::Value| {
+            run_script_on_path("kov-audit-stop.sh", &dir, &dir, input, &path)
+        };
+        let reason = reason(&run(&stop_input(&dir, false)));
+        assert!(
+            reason.contains(&format!(
+                "NOT audited, because these tools are not on PATH: {}.",
+                missing.join(", ")
+            )),
+            "{reason}"
+        );
+        assert_silent(&run(&stop_input(&dir, true)));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The loop guard reads the field, not text that mentions it: Claude's last
+/// message may quote it.
+#[test]
+fn stop_is_not_silenced_by_a_message_that_quotes_the_loop_guard() {
+    let dir = repository("quoted", &[("a.py", CLEAN)]);
+    let path = path_without(&dir, &["jq"]);
+    let mut input = stop_input(&dir, false);
+    input["last_assistant_message"] = r#"The input has {"stop_hook_active": true} in it."#.into();
+    reason(&run_script_on_path(
+        "kov-audit-stop.sh",
+        &dir,
+        &dir,
+        &input,
+        &path,
+    ));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The edit hook says so too, on the exit code whose stderr Claude reads.
+#[test]
+fn the_edit_hook_tells_the_agent_when_a_tool_is_missing() {
+    let (dir, file) = project("edit-missing", "a.py", BAD.as_bytes());
+    let input = serde_json::json!({"tool_input": {"file_path": file}});
+    for tool in ["jq", "kov"] {
+        let path = path_without(&dir, &[tool]);
+        let hook = run_script_on_path("kov-audit.sh", &dir, &dir, &input, &path);
+        assert_eq!(hook.code, Some(2), "{hook:#?}");
+        assert_eq!(hook.stdout, "", "{hook:#?}");
+        assert!(
+            hook.stderr.contains(&format!(
+                "NOT audited, because these tools are not on PATH: {tool}."
+            )),
+            "{hook:#?}"
+        );
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
